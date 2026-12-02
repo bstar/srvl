@@ -49,6 +49,10 @@ implement all the enhanced effects. Its exact
 
 ## Source and image boundaries
 
+Project sources are under the GNU General Public License, version 3
+([ADR 0010](decisions/0010-project-licence.md)). That covers what the table
+above calls project work and nothing fetched from elsewhere.
+
 Keep upstream notices, exact revisions, modifications and applicable source
 alongside distributed builds. The native CPU source is GPL-3.0-or-later. The
 Lynx tree contains different file-level GPL notices; preserve the actual notices

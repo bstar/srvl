@@ -17,9 +17,11 @@ history, open tradeoffs, work plan and evidence. The
 
 The prototype target is a **Tang Nano 20K** with the CPU inside the FPGA
 ([ADR 0009](docs/architecture/decisions/0009-tang-prototype.md)). Nothing has
-run on a board yet: physical testing is deferred under
-[ADR 0004](docs/architecture/decisions/0004-software-first-validation.md), so
-every result below is simulation, mapping or open-tool routing.
+run on a board yet, so every result below is simulation, mapping or open-tool
+routing. Board testing is approved
+([ADR 0011](docs/architecture/decisions/0011-tang-physical-bring-up.md)) and
+the [bring-up procedure](docs/milestones/tang-bring-up.md) is written; the
+first session has not been run.
 
 - **Legacy Lynx on Tang.** The pinned Lynx core with our loader, SDRAM service,
   buffered 2× video and stereo audio passes software checks, and the complete
@@ -187,6 +189,9 @@ nix --extra-experimental-features 'nix-command flakes' flake update
 nix --extra-experimental-features 'nix-command flakes' flake check -L
 ```
 
+Project sources are under the GNU General Public License, version 3; see
+[LICENSE](LICENSE) and
+[ADR 0010](docs/architecture/decisions/0010-project-licence.md).
 External sources and vendor binaries retain their own licenses. The prototype
 builds use no Atari boot ROM or commercial game ROM. The reused CPU and independent
 CPU test fixtures retain their own notices; Circuit Courier is an original ROM.

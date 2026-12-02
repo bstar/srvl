@@ -59,7 +59,7 @@ memory plan; neither is being pursued now.
 | Domain | Rate | What runs in it |
 | --- | --- | --- |
 | System | 64 MHz | SDRAM controller, arbiter, blitter, tile-plane fetch, scanout line fill, sound generator and filter |
-| CPU | 8 MHz, divided from the system clock | CPU, its RAM and ROM, register files, palette and tile memory write ports |
+| CPU | 8 MHz, the system PLL's divided output | CPU, its RAM and ROM, register files, palette and tile memory write ports |
 | Pixel | 25.2 MHz, with a 5× serializer clock | Video timing, line-buffer read, palette lookup, TMDS |
 | Audio | 12.288 MHz reference | I²S transmitter |
 
@@ -146,7 +146,8 @@ is late it is shown black, both copies, and an underrun flag is set.
 - **One owner of the SDRAM pins.** The CPU byte port, the blitter and scanout
   are equal clients of one round-robin arbiter. Scanout has no priority yet.
 - **No clock made from logic.** The mapping check fails if any clock pin is
-  driven by anything but a PLL or a clock divider.
+  driven by anything but a PLL or a clock divider. The CPU clock is a second
+  output of the system PLL.
 - **Tests draw nothing.** The system test only supplies clocks and an SDRAM pin
   model. The CPU runs a ROM, and every captured frame must equal one frame of a
   separately written model of what that ROM draws.
@@ -175,6 +176,7 @@ goes through a low-pass filter to 48 kHz I²S on a third clock. The
 - Display priority at the memory arbiter, and any measurement of the scanout
   deadline under a dense scene. The one game that runs is a light load.
 - Everything physical: board bring-up, the LCD, power, the PCB and the case.
+  Bring-up is [prepared](../milestones/tang-bring-up.md) and not yet run.
   The [roadmap](../roadmap.md) orders that work and
   [open decisions](../tradeoffs.md) lists what is waiting on a choice.
 

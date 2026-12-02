@@ -140,7 +140,7 @@
         "$scopeinfo": 33,
         "IBUF": 5,
         "rPLL": 2,
-        "CLKDIV": 2,
+        "CLKDIV": 1,
         "DFFP": 9,
         "ALU": 2623,
         "DFFR": 557,
@@ -193,7 +193,7 @@
         "available": 384
       },
       "LUT4": {
-        "used": 10291,
+        "used": 10379,
         "available": 20736
       },
       "IOLOGICO": {
@@ -245,28 +245,28 @@
         "available": 24
       },
       "CLKDIV": {
-        "used": 2,
+        "used": 1,
         "available": 8
       }
     },
     "clocks": {
       "memory_clk": {
-        "estimated_mhz": 21.22,
+        "estimated_mhz": 22.79,
         "target_mhz": 8.0,
         "passed": true
       },
       "clocks.pixel_clk": {
-        "estimated_mhz": 71.69,
+        "estimated_mhz": 72.72,
         "target_mhz": 25.2,
         "passed": true
       },
       "control.audio_clk": {
-        "estimated_mhz": 186.22,
+        "estimated_mhz": 184.81,
         "target_mhz": 12.29,
         "passed": true
       },
       "clocks.sys_clk": {
-        "estimated_mhz": 83.41,
+        "estimated_mhz": 80.48,
         "target_mhz": 64.0,
         "passed": true
       }
@@ -274,9 +274,11 @@
     "seed": 1,
     "board_timing_signoff": false,
     "physical_testing": false,
-    "passed": true
+    "passed": true,
+    "cpu_clock_source": "system PLL output divider (CLKOUTD, 64 MHz / 8); a CLKDIV at 8 cannot be packed for this family",
+    "rerouted": "2026-12-02"
   },
-  "bitstream_packaged": false,
+  "bitstream_packaged": true,
   "physical_testing": false,
   "source_sha256": {
     "firmware/courier.s": "426f9737a015cae5d7488cea9e744d87381bdb08119dca2941976ef78b86e19e",
@@ -299,7 +301,7 @@
     "hardware/enhanced/system/cb_enhanced_system.sv": "10d2c8bdd28d817f52fc28a6cf22dc83729941d82f840f27addf6b145f8ba3c1",
     "hardware/memory/cb_graphics_arbiter.sv": "1bfb30c0e4f13e30c73da5257d0d3039e350528f9fe8c08edf88fbc949264885",
     "hardware/memory/cb_graphics_sdram.sv": "9c83bd17adb97c0bca767ea1fc5bbc193fec6b6d2297049a945cf9ca4046b20c",
-    "nix/enhanced-system.nix": "5f64d57e71d4ea68e2986e3d3e3c314c6b5259ae8fcc86e2ecbc192e0ace8748",
+    "nix/enhanced-system.nix": "487d897a5d71e60edbdc407e24b6bd16041ee5f1b6bb1c4d4f65d0cef4a4d2bc",
     "nix/software.nix": "62f17a9c5e6d9bb651b5b0dfb9d1ac1dd379524c733a58d675ae35b6b8dc6485",
     "scripts/build-rom.py": "449d7c041542f0a47d73f7a6f4109248ad26e8c471c06398645af04c8365afe7",
     "scripts/make-assets.py": "b32e894679bc8fa893075a9c29e0f35427584cb54cdfc6541f0fa9610a65b622",
@@ -314,5 +316,24 @@
   },
   "media_sha256": {
     "docs/images/courier-enhanced.png": "ff8a63cab749bbdcbfcef90695c25e7d35d3af3da6ac5be7d1ec7f2f2f493757"
+  },
+  "images": {
+    "srvl-enhanced-demo.fs": {
+      "sha256": "aaeb073c94de0f1193dce4eb197e5be50eefe9eb46adb2747469a7a0410763af",
+      "rom": "demo"
+    },
+    "srvl-enhanced-courier.fs": {
+      "sha256": "7ba70521762059353c9d21239e913d0b6826000c6b56f106b30af0b9ab47fae2",
+      "rom": "Circuit Courier",
+      "lut4_used": 10379,
+      "registers": 4161,
+      "block_rams": 29,
+      "clocks_estimated_mhz": {
+        "memory_clk": 23.2,
+        "clocks.pixel_clk": 70.66,
+        "control.audio_clk": 188.54,
+        "clocks.sys_clk": 74.93
+      }
+    }
   }
 }

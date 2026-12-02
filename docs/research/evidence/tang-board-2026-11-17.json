@@ -4,10 +4,10 @@
   "scope": "complete bench-board mapping, pin/clock packing and scoped route/Fmax report; incomplete timing models and no physical acceptance",
   "artifacts": {
     "mapping": "/nix/store/3rghj26lca67hn492lqm7zpp3ks8fn4s-chipbuilder-tang-board-mapping",
-    "checks": "/nix/store/fbkrvl24zhcl0iwd8f7f176mj3kz88mj-chipbuilder-tang-board-constraint-check",
-    "route": "/nix/store/ki1al5kmfjp0r65ca4sijbhq8crpkwxz-chipbuilder-tang-board-route",
-    "report": "/nix/store/qxcmz4l0q44g9yvzxndim9c3sdlskncv-chipbuilder-tang-board-report",
-    "image": "/nix/store/y85nb62qvggrpgw28ndp70lwl0cji5yb-chipbuilder-tang-bench-bitstream"
+    "checks": "/nix/store/bckrqg8j6y6m50h91xw9swjdv8ggszw1-srvl-tang-board-constraint-check",
+    "route": "/nix/store/nlvwdpaxd67i967yrqz9dlvfrmp1vi0n-srvl-tang-board-route",
+    "report": "/nix/store/ky4xw9rf42s3dlxwqlp0p53a2mwc5rin-srvl-tang-board-report",
+    "image": "/nix/store/w47liv9h4azhjmfgwjccak35pdkf0zn2-srvl-tang-bench-bitstream"
   },
   "build": {
     "scope": "complete bench-board mapping, pin/clock packing and scoped route/Fmax report; incomplete timing models and no physical acceptance",
@@ -15,17 +15,17 @@
       "scope": "complete bench-board top with original console, services, RGB/audio, clock/reset, serializer primitives and I/O; mapped only",
       "mapped_cells": {
         "OBUF": 42,
-        "LUT4": 9534,
+        "LUT4": 9583,
         "$scopeinfo": 281,
         "IBUF": 5,
         "DFFP": 9,
         "rPLL": 2,
         "CLKDIV": 1,
         "DFFRE": 3186,
-        "ALU": 3615,
+        "ALU": 3625,
         "DFFR": 736,
         "TLVDS_OBUF": 4,
-        "MUX2_LUT5": 1030,
+        "MUX2_LUT5": 1106,
         "DFFS": 39,
         "OSER10": 4,
         "IOBUF": 32,
@@ -35,9 +35,9 @@
         "DFFSE": 70,
         "DFF": 276,
         "SDPX9B": 2,
-        "MUX2_LUT6": 13,
-        "MUX2_LUT8": 1,
-        "MUX2_LUT7": 2,
+        "MUX2_LUT6": 39,
+        "MUX2_LUT7": 13,
+        "MUX2_LUT8": 2,
         "MULT9X9": 9,
         "MULT18X18": 3,
         "DPX9B": 1,
@@ -46,8 +46,8 @@
       },
       "block_rams": 35,
       "registers": 6234,
-      "lut1_to_lut4_cells": 9534,
-      "alu_cells": 3615,
+      "lut1_to_lut4_cells": 9583,
+      "alu_cells": 3625,
       "top_level_bits": 79,
       "place_and_route_passed": false,
       "board_timing_signoff": false,
@@ -169,11 +169,11 @@
     "normalization": {
       "scope": "per-cell combinational equivalence of small-LUT to LUT4 normalization; no DSP/I/O timing qualification",
       "converted_cells": {
-        "LUT3": 2749,
-        "LUT1": 605,
-        "LUT2": 1457
+        "LUT3": 2704,
+        "LUT1": 687,
+        "LUT2": 1484
       },
-      "exhaustive_original_input_cases": 29030,
+      "exhaustive_original_input_cases": 28942,
       "unused_inputs": "constant zero",
       "truth_table_equivalence_passed": true
     },
@@ -380,17 +380,17 @@
       },
       "mapped_cell_counts": {
         "OBUF": 42,
-        "LUT4": 9534,
+        "LUT4": 9583,
         "$scopeinfo": 281,
         "IBUF": 5,
         "DFFP": 9,
         "rPLL": 2,
         "CLKDIV": 1,
         "DFFRE": 3186,
-        "ALU": 3615,
+        "ALU": 3625,
         "DFFR": 736,
         "TLVDS_OBUF": 4,
-        "MUX2_LUT5": 1030,
+        "MUX2_LUT5": 1106,
         "DFFS": 39,
         "OSER10": 4,
         "IOBUF": 32,
@@ -400,9 +400,9 @@
         "DFFSE": 70,
         "DFF": 276,
         "SDPX9B": 2,
-        "MUX2_LUT6": 13,
-        "MUX2_LUT8": 1,
-        "MUX2_LUT7": 2,
+        "MUX2_LUT6": 39,
+        "MUX2_LUT7": 13,
+        "MUX2_LUT8": 2,
         "MULT9X9": 9,
         "MULT18X18": 3,
         "DPX9B": 1,
@@ -441,12 +441,12 @@
       "physical_testing": false
     },
     "route": {
-      "artifact": "/nix/store/ki1al5kmfjp0r65ca4sijbhq8crpkwxz-chipbuilder-tang-board-route",
+      "artifact": "/nix/store/nlvwdpaxd67i967yrqz9dlvfrmp1vi0n-srvl-tang-board-route",
       "exit_code": 0,
       "utilization": {
         "ALU": {
           "available": 15552,
-          "used": 4220
+          "used": 4228
         },
         "ALU54D": {
           "available": 24,
@@ -518,7 +518,7 @@
         },
         "LUT4": {
           "available": 20736,
-          "used": 13460
+          "used": 13469
         },
         "MULT18X18": {
           "available": 48,
@@ -546,19 +546,19 @@
         },
         "MUX2_LUT5": {
           "available": 10368,
-          "used": 1030
+          "used": 1106
         },
         "MUX2_LUT6": {
           "available": 5184,
-          "used": 13
+          "used": 39
         },
         "MUX2_LUT7": {
           "available": 2592,
-          "used": 2
+          "used": 13
         },
         "MUX2_LUT8": {
           "available": 2592,
-          "used": 1
+          "used": 2
         },
         "OSC": {
           "available": 1,
@@ -587,15 +587,15 @@
       },
       "reported_fmax_mhz": {
         "clocks.pixel_clk": {
-          "achieved": 79.58615112304688,
+          "achieved": 80.96510314941406,
           "constraint": 25.20034408569336
         },
         "clocks.sys_clk": {
-          "achieved": 69.2376937866211,
+          "achieved": 72.52157592773438,
           "constraint": 64
         },
         "control.audio_clk": {
-          "achieved": 194.81785583496094,
+          "achieved": 208.1598663330078,
           "constraint": 12.288031578063965
         }
       },
@@ -622,12 +622,10 @@
   },
   "image": {
     "file": "lynx-tang-bench.fs",
-    "sha256": "a3e1475698ee3e2164e07d65d6dfdbc3d958606abd66bf362804ba6008691c3a",
+    "sha256": "a934659563d948df73cc533ce006eae3e027bf9cd5dac2ad05fbbd53f0de2a42",
     "file_bytes": 7261470,
     "fuse_packing_passed": true,
-    "programmed_hardware": false,
-    "source_bundle_derivation_evaluated": "/nix/store/ii6jgmps8k0fqqwxn76qf3325fp5sya7-chipbuilder-tang-bench-bitstream.drv",
-    "source_bundle_evaluation_matches_original": true
+    "programmed_hardware": false
   },
   "historical_runs": [
     {
@@ -644,6 +642,11 @@
       "artifact": "/nix/store/1mpw0jw78rnsk21cfmjz4zgg617lfr3p-chipbuilder-tang-board-route",
       "acceptance": true,
       "reason": "Superseded 2026-11-24: last scoped-route pass with the separate legacy SDRAM controller and arbiter (13,414 logic sites, 6,229 registers, 69.382 MHz system); image sha256 e29c6e9333f9922291dc86d718c2e64c274f0668491a38f4f98efaf5d04d3b4b"
+    },
+    {
+      "artifact": "/nix/store/ki1al5kmfjp0r65ca4sijbhq8crpkwxz-chipbuilder-tang-board-route",
+      "acceptance": true,
+      "reason": "Superseded 2026-12-02: route before the system PLL gained its divided output for the enhanced CPU clock (13,460 logic sites, 6,234 registers, 69.238 MHz system); image sha256 a3e1475698ee3e2164e07d65d6dfdbc3d958606abd66bf362804ba6008691c3a"
     }
   ],
   "source_sha256": {
@@ -653,9 +656,9 @@
     "hardware/audio/lynx_audio_output.sv": "bbfb15787279dd3a9d409d497ccbfb098ca6b2d896b6cdeab583a46df0d6660f",
     "hardware/boards/tang_nano20k/cb_board_control.sv": "ee1acee915ba787a86ee83c0d1fe72fc79dbc6e637885bf2781521e7751c79f4",
     "hardware/boards/tang_nano20k/cb_reset_sync.sv": "f871d621c4aa5bbef091198636f1e0133ec422995fe14925246ffeffeda18099",
-    "hardware/boards/tang_nano20k/gowin_board_clocks.sv": "31212baaee9eaf2fa90fbc98c9c126622ceb1a4132debb7e9eeac6290a6d661b",
+    "hardware/boards/tang_nano20k/gowin_board_clocks.sv": "faca34e04f7aadb24bc387debedc96c8e9794528bb7a4eed16eb4325bfce9730",
     "hardware/boards/tang_nano20k/gowin_dvi_tx.sv": "64a7b31af9ca9142e4c0652584e9bf8acb10d51f131800e35f4eed21e0c2f602",
-    "hardware/boards/tang_nano20k/lynx_tang_board.sv": "e6c56e8e5d1069ca01884fa141d111e86db4555dba507e77f16ea3f8548b42a8",
+    "hardware/boards/tang_nano20k/lynx_tang_board.sv": "2c9bb64374d96abafb5b4a803c8dde8426edbccbc09dc5ca45b77ad6e8572475",
     "hardware/display/cb_dvi_symbols.sv": "50860186ffc7776483172879ff2f0aa3c317c87f1b2a4d158a3c9ad97dd3b0a0",
     "hardware/display/cb_tmds_encoder.sv": "8b09cdfa04d15a7611a2010ad4f6ed1de9a8e52ad2f3af62b42908391166cc55",
     "hardware/memory/cb_graphics_arbiter.sv": "1bfb30c0e4f13e30c73da5257d0d3039e350528f9fe8c08edf88fbc949264885",
@@ -679,5 +682,6 @@
     "scripts/prepare-lynx-audit.py": "459c469c67a46c6a471b9d8583696fa337623f3da64a3f3da6439a631f2fdab6"
   },
   "complete_board_timing_signoff": false,
-  "physical_testing": false
+  "physical_testing": false,
+  "rerouted": "2026-12-02"
 }

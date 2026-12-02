@@ -131,6 +131,19 @@ let
       exec python ${../tools/lynx_link.py} "$@"
     '';
   };
+  padCheck = runCommand "srvl-serial-pad-check" { nativeBuildInputs = [ python3 ]; } ''
+    python ${../tools/serial_pad.py} --self-test > test.log 2>&1 || { cat test.log; exit 1; }
+    cat test.log
+    mkdir "$out"
+    cp test.log "$out/"
+  '';
+  pad = writeShellApplication {
+    name = "srvl-serial-pad";
+    runtimeInputs = [ python3 ];
+    text = ''
+      exec python ${../tools/serial_pad.py} "$@"
+    '';
+  };
   coreIntegration =
     video: audio:
     runCommand
@@ -323,6 +336,8 @@ in
   inherit
     servicesCheck
     hostCheck
+    padCheck
+    pad
     host
     coreCheck
     videoCoreCheck

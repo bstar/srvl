@@ -55,6 +55,7 @@
         cpuHdl = software.cpu-hdl;
         gameData = software.game-data;
         graphicsData = software.graphics-data;
+        apycula = pkgs.python3Packages.apycula;
       };
       tang = pkgs.callPackage ./nix/tang.nix { lynxHdl = lynxAudit.hdl; };
       tangBoard = pkgs.callPackage ./nix/tang-board.nix {
@@ -169,6 +170,7 @@
         docs-check = documentation.check;
         tang-services-check = tang.servicesCheck;
         lynx-link-check = tang.hostCheck;
+        serial-pad-check = tang.padCheck;
         lynx-link = tang.host;
         lynx-tang-core-check = tang.coreCheck;
         lynx-tang-video-check = tang.videoCoreCheck;
@@ -202,6 +204,8 @@
         enhanced-board-mapping = enhancedSystem.mapping;
         enhanced-board-route = enhancedSystem.route;
         enhanced-board-check = enhancedSystem.routeCheck;
+        enhanced-demo-bitstream = enhancedSystem.demoImage;
+        enhanced-courier-bitstream = enhancedSystem.gameImage;
         tang-system-sizing = tang.systemSizing;
         tang-av-sizing = tang.avSizing;
         inherit quartus;
@@ -278,6 +282,11 @@
           program = "${tang.host}/bin/srvl-lynx-link";
           meta.description = "Inspect or explicitly upload owner-supplied Lynx images to the Tang UART";
         };
+        serial-pad = {
+          type = "app";
+          program = "${tang.pad}/bin/srvl-serial-pad";
+          meta.description = "Send keyboard presses as button bytes to the enhanced Tang bench image";
+        };
         sim = {
           type = "app";
           program = "${software.simulator}/bin/srvl-sim";
@@ -304,6 +313,7 @@
       checks.${system} = {
         tang-services = tang.servicesCheck;
         lynx-link = tang.hostCheck;
+        serial-pad = tang.padCheck;
         lynx-tang-core = tang.coreCheck;
         lynx-tang-video = tang.videoCoreCheck;
         lynx-tang-av = tang.avCoreCheck;

@@ -1,7 +1,11 @@
 # 0004: Software-first prototype validation
 
 Date: 2026-10-28
-Status: Accepted
+Status: Superseded
+
+Superseded for the Tang by [ADR 0011](0011-tang-physical-bring-up.md), which
+approves physical bring-up. Simulation remains the normal development loop and
+MiSTer hardware remains untested.
 
 ## Context
 

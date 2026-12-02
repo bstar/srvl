@@ -20,7 +20,7 @@ module lynx_tang_board (
     wire [11:0] rgb;
     gowin_board_clocks clocks (.sys_ref(sys_ref),.video_ref(video_ref),.reset_button(reset_button),
         .sys_clk(sys_clk),.pixel_clk(pixel_clk),.serial_clk(serial_clk),.sdram_clk(sdram_clk),
-        .sys_locked(sys_locked),.video_locked(video_locked));
+        .sys_locked(sys_locked),.video_locked(video_locked),.sys_divided_clk());
     cb_board_control control (.sys_clk(sys_clk),.pixel_clk(pixel_clk),.audio_clk(audio_ref),
         .reset_button(reset_button),.sys_locked(sys_locked),.video_locked(video_locked),
         .running(running),.audio_ready(status[13]),.audio_underrun(status[14]),.audio_frame_strobe(audio_frame_strobe),

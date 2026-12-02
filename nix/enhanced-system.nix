@@ -7,6 +7,7 @@
   python3,
   yosys,
   nextpnr,
+  apycula,
   cc65,
   pkg-config,
   SDL2,
@@ -226,8 +227,11 @@ let
       '';
   courierCheck = courierTest true;
   courierFull = courierTest false;
-  mapping =
-    runCommand "srvl-enhanced-board-mapping"
+  # The board top holds its program as a ROM in block RAM, so each program is
+  # its own mapping, route and image.
+  mappingFor =
+    label: hex:
+    runCommand "srvl-enhanced-board-mapping${label}"
       {
         nativeBuildInputs = [
           yosys
@@ -235,7 +239,7 @@ let
         ];
       }
       ''
-        cp ${roms}/enhanced-demo.hex enhanced-demo.hex
+        cp ${hex} enhanced-demo.hex
         yosys -Q -T -p 'read_verilog ${cpuHdl}/cpu.v; read_verilog -sv ${source}/hardware/enhanced/*.sv ${source}/hardware/enhanced/system/*.sv ${source}/hardware/memory/*.sv ${source}/hardware/display/*.sv ${source}/hardware/audio/*.sv ${source}/hardware/tang/lynx_uart.sv ${source}/hardware/boards/tang_nano20k/*.sv; synth_gowin -family gw2a -top cb_enhanced_tang_board -json raw-board.json; stat' \
           > synthesis.log 2>&1 || { tail -100 synthesis.log; exit 1; }
         python ${source}/scripts/normalize-gowin-luts.py raw-board.json board.json lut-normalization.json cb_enhanced_tang_board
@@ -249,7 +253,7 @@ let
         assert registers<=15552, 'Register capacity exceeded'
         assert not any('LATCH' in t.upper() for t in cells), 'Unintended latch'
         assert not any('MULT' in t for t in cells), 'Unexpected DSP'
-        for primitive,count in [('rPLL',2),('CLKDIV',2),('OSER10',4),('TLVDS_OBUF',4)]:
+        for primitive,count in [('rPLL',2),('CLKDIV',1),('OSER10',4),('TLVDS_OBUF',4)]:
             assert cells[primitive]==count, f'{primitive}: expected {count}, got {cells[primitive]}'
         # Every clock pin must be driven by a clock primitive, or by the input
         # buffer of the audio reference pad; never by logic.
@@ -284,21 +288,52 @@ let
     python ${source}/scripts/prepare-enhanced-board.py ${mapping}/board.json \
       ${source}/hardware/boards/tang_nano20k/pins.json "$out"
   '';
-  route = runCommand "srvl-enhanced-board-route" { nativeBuildInputs = [ nextpnr ]; } ''
-    mkdir "$out"
-    set +e
-    nextpnr-himbaechel --device GW2AR-LV18QN88C8/I7 -o family=GW2A-18C \
-      -o cst=${constraints}/board.cst --sdc ${constraints}/board.sdc --json ${mapping}/board.json \
-      --freq 64 --seed 1 --threads 4 --detailed-timing-report --report "$out/timing.json" \
-      --write "$out/routed.json" > "$out/route.log" 2>&1
-    result=$?
-    set -e
-    echo "$result" > "$out/exit-code.txt"
-    tail -50 "$out/route.log"
-    ln -s ${mapping} "$out/mapping"
-    ln -s ${constraints} "$out/constraints"
-    nextpnr-himbaechel --version > "$out/tool-version.txt" 2>&1
-  '';
+  mapping = mappingFor "" "${roms}/enhanced-demo.hex";
+  routeFor =
+    label: mapping:
+    runCommand "srvl-enhanced-board-route${label}" { nativeBuildInputs = [ nextpnr ]; } ''
+      mkdir "$out"
+      set +e
+      nextpnr-himbaechel --device GW2AR-LV18QN88C8/I7 -o family=GW2A-18C \
+        -o cst=${constraints}/board.cst --sdc ${constraints}/board.sdc --json ${mapping}/board.json \
+        --freq 64 --seed 1 --threads 4 --detailed-timing-report --report "$out/timing.json" \
+        --write "$out/routed.json" > "$out/route.log" 2>&1
+      result=$?
+      set -e
+      echo "$result" > "$out/exit-code.txt"
+      tail -50 "$out/route.log"
+      ln -s ${mapping} "$out/mapping"
+      ln -s ${constraints} "$out/constraints"
+      nextpnr-himbaechel --version > "$out/tool-version.txt" 2>&1
+    '';
+  route = routeFor "" mapping;
+  gameMapping = mappingFor "-courier" "${gameData}/courier-enhanced.hex";
+  gameRoute = routeFor "-courier" gameMapping;
+  # Fuse-packed images for bench bring-up. Nothing here programs a board.
+  imageFor =
+    label: program: route:
+    runCommand "srvl-enhanced-${label}-bitstream" { nativeBuildInputs = [ apycula ]; } ''
+      test "$(cat ${route}/exit-code.txt)" = 0 || { tail -60 ${route}/route.log; exit 1; }
+      grep "Max frequency for clock" ${route}/route.log | tail -4 > clocks.txt
+      test "$(grep -c PASS clocks.txt)" = 4
+      mkdir "$out"
+      gowin_pack -d GW2A-18C -o "$out/srvl-enhanced-${label}.fs" ${route}/routed.json \
+        > "$out/pack.log" 2>&1 || { tail -80 "$out/pack.log"; exit 1; }
+      test -s "$out/srvl-enhanced-${label}.fs"
+      cp clocks.txt "$out/clock-estimates.txt"
+      ln -s ${route} "$out/route"
+      ln -s ${source} "$out/source"
+      ln -s ${cpuHdl} "$out/cpu-source"
+      cat > "$out/README.txt" <<'EOF'
+      Untested Tang Nano 20K bench bitstream of the enhanced console, with ${program} in ROM.
+      Needs 64 / 25.2 / 12.288 MHz references from the board's clock generator.
+      Buttons are one byte per state on the USB serial port, 460800 8N1.
+      A passing open-flow route is not I/O or physical acceptance.
+      EOF
+      (cd "$out" && sha256sum srvl-enhanced-${label}.fs > sha256.txt)
+    '';
+  demoImage = imageFor "demo" "the demo" route;
+  gameImage = imageFor "courier" "Circuit Courier" gameRoute;
   # Open-flow route and clock-frequency estimates only. The pinned tools have
   # no serializer or I/O timing model, and nothing here is a physical result.
   routeCheck = runCommand "srvl-enhanced-board-check" { nativeBuildInputs = [ python3 ]; } ''
@@ -334,6 +369,9 @@ in
     courierCheck
     courierFull
     courierSimulator
+    demoImage
+    gameImage
+    gameRoute
     mapping
     roms
     route

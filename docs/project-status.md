@@ -59,9 +59,9 @@ The complete bench top currently packs to **13,754 / 20,736 logic sites**,
 include board services and I/O; they are not enhanced-engine allocations or
 complete timing signoff.
 
-After placement/routing, the corrected true-LVDS build uses **13,460 logic
+After placement/routing, the corrected true-LVDS build uses **13,469 logic
 sites**, the same **6,234 registers** and **35 block RAMs**, and produces a
-bench bitstream. Its modeled system paths report **69.238 MHz** against 64 MHz.
+bench bitstream. Its modeled system paths report **72.522 MHz** against 64 MHz.
 Since **2026-11-24** the legacy system uses the same SDRAM controller and arbiter
 as the enhanced engines, so one memory service needs hardware qualification.
 See the [board-build result](milestones/tang-board-build.md#current-routed-result-and-image)
@@ -100,19 +100,26 @@ real enhanced top: CPU, block-RAM memory, MMIO blitter, two tile planes, native
 scanout and front/back ownership on the shared memory service, with a button
 port and four-voice sound. Its demo ROM presents whole frames in simulation
 while its button-driven sound is checked at the serial audio pins, and the
-board top routes with open tools at 10,291 of 20,736 logic sites and 29 of 46
-block RAMs, with an 83.41 MHz estimate against 64 MHz. [Circuit Courier](milestones/courier-enhanced.md)
+board top routes with open tools at 10,379 of 20,736 logic sites and 29 of 46
+block RAMs, with an 80.48 MHz estimate against 64 MHz, and packs into a loadable image. [Circuit Courier](milestones/courier-enhanced.md)
 plays its whole self-test campaign on that top in simulation. A real
 controller, a loader and physical timing remain open; renderer-only
 budgets and this light demo do not prove a complete 60 fps game.
 
 ## What is settled and what needs a decision
 
-Accepted: rendering resolutions, backlight requirement, software-first progress,
-Nix tooling, a Tang prototype with an internal CPU, and retaining the working
-software game. See [ADR 0009](architecture/decisions/0009-tang-prototype.md).
+Accepted: rendering resolutions, backlight requirement, Nix tooling, a Tang
+prototype with an internal CPU, and retaining the working software game. See
+[ADR 0009](architecture/decisions/0009-tang-prototype.md). Decided on
+2026-12-02: GPL version 3 for project sources
+([ADR 0010](architecture/decisions/0010-project-licence.md)), physical
+[bring-up on the Tang](milestones/tang-bring-up.md)
+([ADR 0011](architecture/decisions/0011-tang-physical-bring-up.md)), and a
+generic 320 × 240 class panel with parts under US$200, target under US$100
+([ADR 0012](architecture/decisions/0012-generic-panel-and-cost-ceiling.md)).
+No board has been loaded and no part has been chosen or priced.
 
-Still open: handheld panel, complete BOM ceiling, enhanced resource/throughput
+Still open: the panel part itself, enhanced resource/throughput
 budget on Tang, exact register ABI, boot/game-storage product format, stereo
 output circuitry, power/battery and enclosure dimensions. The
 [tradeoff register](tradeoffs.md) explains alternatives and decision triggers;

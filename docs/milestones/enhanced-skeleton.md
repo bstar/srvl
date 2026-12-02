@@ -67,12 +67,16 @@ handshake.
 
 The system's button input is eight plain levels. The board has no controller,
 so the bench top takes button bytes from the USB serial port at 460,800 baud.
-A framing error releases every button. No host program sends those bytes yet.
+A framing error releases every button. A small
+[host program](../../tools/serial_pad.py) sends them from a keyboard; it has
+not been used with a board.
 
 ## Clocks
 
-The CPU and its local memory use one real 8 MHz clock, made by a divider
-primitive from the 64 MHz system clock. Block RAM offers only rising-edge
+The CPU and its local memory use one real 8 MHz clock, taken from the
+system PLL's output divider, 64 MHz ÷ 8. It was first written as a separate
+divider primitive at a ratio this FPGA does not have, which nothing caught
+until the image was [packed](tang-bring-up.md#what-is-ready). Block RAM offers only rising-edge
 clocks, so RAM, ROM, palette and tile memory writes use the rising edge and
 every CPU-domain register uses the falling edge of the same net. CPU `RDY`
 stays high and is unvalidated. A first attempt that read memory on a
@@ -156,12 +160,13 @@ either path, which is that same placement noise.
 
 The tables are the build this page describes. Two stopwatch registers were
 added afterwards for the game; the [current figures](courier-enhanced.md#fit)
-are 10,291 LUT sites and 4,161 registers, and the evidence file below carries
+are 10,379 LUT sites and 4,161 registers, and the evidence file below carries
 that later route.
 
 These are frequency estimates from tools with no serializer or I/O timing
 model and no cross-domain analysis, the same limits as the
-[legacy board build](tang-board-build.md). No bitstream is packaged.
+[legacy board build](tang-board-build.md). Bitstreams are packaged since
+2026-12-02; see the [bring-up page](tang-bring-up.md).
 
 ```sh
 nix --extra-experimental-features 'nix-command flakes' build \

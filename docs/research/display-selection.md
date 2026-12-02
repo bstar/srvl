@@ -1,6 +1,29 @@
 # Display selection
 
-Reviewed: 2026-10-28. Status: **technology shortlist; no qualified panel selected**.
+Reviewed: 2026-10-28, direction changed 2026-12-02. Status: **panel class decided; no part selected**.
+
+## Direction since 2026-12-02
+
+The owner chose a generic low-cost panel over the transflective parts below,
+and set a parts ceiling of US$200 for the handheld with a target under US$100.
+[ADR 0012](../architecture/decisions/0012-generic-panel-and-cost-ceiling.md)
+records both. The rest of this page is the earlier research. Its shortlist is
+history; its notes on refresh against motion, sideways mounting, interfaces and
+backlight drive still apply to whatever part is chosen.
+
+What the part has to offer:
+
+- Backlit color TFT, at least 320 × 204 pixels; in practice 320 × 240, scanned
+  as 240 × 320. The image is shown 1:1 and 18 rows above and below stay black
+  behind the case.
+- A parallel or RGB pixel interface. The canvas alone is 62.7 Mbit/s at 16 bits
+  and 60 Hz.
+- A way to avoid tearing with the panel mounted sideways: an RGB interface
+  with its own sync, or a tearing-effect output.
+- A current datasheet for the controller, and a second source or a common
+  footprint.
+
+No candidate has been looked up, priced or ordered under this direction.
 
 ## Requirements and leading direction
 

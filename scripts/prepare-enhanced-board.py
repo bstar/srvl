@@ -41,9 +41,13 @@ for entry in config["ports"]:
 expected = {name if len(port["bits"]) == 1 else f"{name}[{i}]" for name, port in design["ports"].items()
             for i in range(len(port["bits"]))}
 assert set(assigned) == expected, f"Top-level coverage mismatch: {set(assigned) ^ expected}"
-divider = design["cells"]["cpu_divider"]
-assert divider["type"] == "CLKDIV" and divider["parameters"]["DIV_MODE"] == "8"
-assert divider["connections"]["HCLKIN"] == design["netnames"]["clocks.sys_clk"]["bits"]
+# The CPU clock is the system PLL's post-divider: 64 MHz / 8.
+pll = design["cells"]["clocks.system_pll"]
+sdiv = pll["parameters"]["DYN_SDIV_SEL"]
+assert pll["type"] == "rPLL" and pll["parameters"]["CLKOUTD_SRC"] == "CLKOUT"
+assert (int(sdiv, 2) if isinstance(sdiv, str) else sdiv) == 8, sdiv
+assert pll["connections"]["CLKOUTD"] == design["netnames"]["memory_clk"]["bits"]
+assert pll["connections"]["CLKOUT"] == design["netnames"]["clocks.sys_clk"]["bits"]
 for name, hz in CLOCK_NETS.items():
     assert name in design["netnames"], f"Missing clock net: {name}"
     clocks.append((name, hz, "get_nets"))

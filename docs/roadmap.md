@@ -15,7 +15,7 @@ licenses, logs and evidence. The [software milestone](milestones/playable-softwa
 and [Lynx audit](research/lynx-tang20k-compatibility.md) state their exact scope.
 
 Acceptance: existing applicable Nix checks continue to pass. Physical MiSTer
-testing remains deferred under ADR 0004.
+testing was deferred under ADR 0004 and is not planned.
 
 ## 2. Board services — service-level software checks pass
 
@@ -79,11 +79,15 @@ crossings are reviewed; resource use and timing pass; the output bitstream and
 source/license bundle are reproducible. The existing registered core probe does
 not satisfy this gate.
 
-## 5. Physical bring-up and compatibility — deferred physical work
+## 5. Physical bring-up and compatibility — approved, first session not yet run
 
 Gate: Physical tests · Pending
 
-Run the original diagnostic on the actual Tang first. Then use owner-supplied
+The owner approved Tang bring-up on 2026-12-02
+([ADR 0011](architecture/decisions/0011-tang-physical-bring-up.md)). Three
+images, a button sender and a [procedure](milestones/tang-bring-up.md) are
+ready; no board has been loaded. Set the reference clocks, run the enhanced
+demo and the game, which need no upload, then the legacy image. Then use owner-supplied
 BIOS/game images to test loading, original features, orientation and timing-sensitive
 behavior. Record image hashes, board revisions, display setup and failures.
 Sprite RLE/scaling/collision, arithmetic, timers, interrupts, audio and loader
@@ -122,7 +126,10 @@ minification, clipping, memory stalls and incomplete-frame handling.
 
 Gate: LCD & power · Pending
 
-Select a backlit color panel after motion, refresh, brightness, orientation,
+The panel class and the cost limit are decided
+([ADR 0012](architecture/decisions/0012-generic-panel-and-cost-ceiling.md)): a
+generic backlit color TFT of the 320 × 240 class, and parts under US$200 with a
+target under US$100. Choose the part after motion, refresh, brightness, orientation,
 interface, lifecycle, cost and power checks. Set stereo output, controls,
 storage and charging interfaces. Measure a full power budget before selecting
 battery capacity and enclosure geometry. Display research can run alongside the

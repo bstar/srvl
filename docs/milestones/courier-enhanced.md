@@ -153,21 +153,25 @@ does, and takes most of an hour.
 
 ### Fit
 
-The board image was routed again with the stopwatches in it. It still holds
-the demo ROM.
+The board image was routed again with the stopwatches in it, and once more on
+2026-12-02 after the CPU clock moved to the PLL's divider. There are now two
+images, one with the demo ROM and one with the game, and both are packed.
 
-| Resource on GW2AR-18 | Before | With stopwatches | Available |
+| Resource on GW2AR-18 | Before | With stopwatches | Current, either ROM | Available |
+| --- | --- | --- | --- | --- |
+| LUT4 sites | 9,773 | 10,291 | 10,379 | 20,736 |
+| Registers | 4,031 | 4,161 | 4,161 | 15,552 |
+| Block RAM | 29 | 29 | 29 | 46 |
+
+| Clock | Target | Estimate, demo ROM | Estimate, game ROM |
 | --- | --- | --- | --- |
-| LUT4 sites | 9,773 | 10,291 | 20,736 |
-| Registers | 4,031 | 4,161 | 15,552 |
-| Block RAM | 29 | 29 | 46 |
+| System / SDRAM | 64 MHz | 80.48 MHz | 74.93 MHz |
+| CPU and local memory | 8 MHz | 22.79 MHz | 23.20 MHz |
+| Pixel | 25.2 MHz | 72.72 MHz | 70.66 MHz |
+| Audio | 12.288 MHz | 184.81 MHz | 188.54 MHz |
 
-| Clock | Target | Open-tool estimate |
-| --- | --- | --- |
-| System / SDRAM | 64 MHz | 83.41 MHz |
-| CPU and local memory | 8 MHz | 21.22 MHz |
-| Pixel | 25.2 MHz | 71.69 MHz |
-| Audio | 12.288 MHz | 186.22 MHz |
+The two images differ only in ROM contents, and their system estimates are
+5.5 MHz apart. That is the placement noise these figures carry.
 
 Five hundred LUT sites is a lot for two counters. Each has a 16-bit divider, a
 24-bit count with a limit comparison and a 24-bit holding register, and the
@@ -199,5 +203,5 @@ this run does establish is that the frame structure works for a real program:
 swap, then update tile memory in blanking, with the surface clear running
 behind the game logic.
 
-The board image still carries the demo ROM. There is no loader, so putting the
-game on a board means building it into the image. Nobody has heard the sound.
+There is no loader, so the game is built into its own board image. That image
+exists and has not been loaded into a board. Nobody has heard the sound.

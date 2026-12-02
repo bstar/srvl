@@ -139,7 +139,7 @@
     "hardware/video/cb_sync_fifo.sv": "3639e8aed972c636f0df9f78ab6925b0f6353f26f2a9d44b9d54b515fc9b4fd0",
     "hardware/video/lynx_frame_capture.sv": "9146a2ee577f97cff1ccde409f3ea29f1908c5fb5011e5ea0a365619dc409346",
     "hardware/video/lynx_scanout.sv": "2329bab93cd098313cc35dbf1c8fabf87ca7da59678b32eb373cd1c987479ca5",
-    "nix/tang.nix": "ec160ccbae61c10042d20428b4b2625bf888fc4296de06f81848b373c312f259",
+    "nix/tang.nix": "ee579a405ffa46d5eb421093a6bb424e223be705d5b9ab0399a366b72ff2a8aa",
     "sim/audio-model.hpp": "347d03d9a938d7d20482c3bc8c8464a25ffd83b83e8311da17568f5faa5b24f9",
     "sim/audio-output.cpp": "d24d27a75b96527c7389b00e41755f6c662619a2f6f8ba651e050dc3085ac1d8",
     "sim/i2s-decoder.hpp": "ec8bcbb63f4578a3ae89fe6b8c2895a53db9d96155447a69aaadbc34c06f6f61",

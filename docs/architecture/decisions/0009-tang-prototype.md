@@ -39,6 +39,7 @@ tests, complete integration, pin/clock review and full-system timing before
 claiming a playable board build. Physical tests and owner-supplied game-image
 checks remain separate gates. No hardware is purchased or programmed by this
 decision. Software-first development under ADR 0004 continues.
+[ADR 0011](0011-tang-physical-bring-up.md) later approved physical bring-up.
 
 ## References
 

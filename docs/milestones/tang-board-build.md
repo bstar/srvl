@@ -34,18 +34,22 @@ the exact artifacts and distinguishes mapping, packing, routing and timing cover
 ## Current routed result and image
 
 The corrected true-LVDS top places, routes and packs successfully. Final routed
-utilization is **13,460 / 20,736 logic sites**, **6,234 / 15,552 registers** and
+utilization is **13,469 / 20,736 logic sites**, **6,234 / 15,552 registers** and
 **35 / 46 block RAMs**. The pack-only figure is 13,754 logic sites;
-keep the stages distinct when comparing resources. These **2026-11-24** results
+keep the stages distinct when comparing resources. This is the route of
+**2026-12-02**, made after the system PLL gained a divided output for the
+enhanced image's CPU clock. The legacy image does not use that output, yet the
+route came out differently: the 2026-11-24 route had 13,460 sites and
+69.238 MHz. Both
 use the [shared memory service](enhanced-memory.md); the last build with the
 separate legacy controller and arbiter routed to 13,414 logic sites, 6,229
 registers and 69.382 MHz, and is kept as a historical run in the evidence.
 
 | Reported clock domain | Target | Tool-estimated maximum |
 | --- | --- | --- |
-| System | 64 MHz | 69.238 MHz |
-| Pixel | 25.2 MHz | 79.586 MHz |
-| Audio | 12.288 MHz | 194.818 MHz |
+| System | 64 MHz | 72.522 MHz |
+| Pixel | 25.2 MHz | 80.965 MHz |
+| Audio | 12.288 MHz | 208.160 MHz |
 
 All eight explicit targets were applied. The three reported sequential clock
 domains pass their scoped frequency checks. The 126 MHz serializer target does
@@ -175,7 +179,7 @@ BIOS/game images and runs no programmer or serial clock-configuration commands.
 
 Keep [roadmap gate 4](../roadmap.md#4-complete-tang-build-next-implementation-gate)
 open until required timing coverage is established. Physical board testing
-remains deferred under ADR 0004. Begin that later gate with the original
-diagnostic and recorded reference-clock configuration, then owner-supplied
-BIOS/game cases. The final backlit panel, controls, storage, power, PCB and case
+was approved on 2026-12-02; the [bring-up page](tang-bring-up.md) has the
+procedure and will hold the record. Begin with the recorded reference-clock
+configuration, then owner-supplied BIOS/game cases. The final backlit panel, controls, storage, power, PCB and case
 remain separate workstreams.

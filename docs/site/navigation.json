@@ -237,6 +237,12 @@
           "summary": "Circuit Courier ported to the enhanced machine: what changed, how each frame is checked, and the measured frame load."
         },
         {
+          "source": "docs/milestones/tang-bring-up.md",
+          "label": "Board bring-up",
+          "state": "Prepared",
+          "summary": "Procedure and record sheet for the first session on a Tang Nano 20K: clocks, images, what to look for."
+        },
+        {
           "source": "docs/documentation.md",
           "label": "Keep docs current",
           "state": "Workflow",

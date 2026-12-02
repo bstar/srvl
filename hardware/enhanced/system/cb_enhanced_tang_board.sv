@@ -1,7 +1,8 @@
 // Tang Nano 20K bench top for the enhanced console skeleton. It reuses the
 // legacy board's clock wrapper, reset and amplifier control, DVI transmitter
-// and pin manifest. Buttons arrive as bytes on the serial line. The CPU/memory clock is a real divided clock, not a gated one.
-// Untested on hardware: clock-divider phase, SDRAM I/O timing and the
+// and pin manifest. Buttons arrive as bytes on the serial line. The CPU/memory
+// clock is the system PLL's divided output, not a gated clock.
+// Untested on hardware: divided-clock phase, SDRAM I/O timing and the
 // serializer remain as unqualified here as they are for the legacy board.
 module cb_enhanced_tang_board #(
     parameter ROM_FILE="enhanced-demo.hex"
@@ -18,12 +19,10 @@ module cb_enhanced_tang_board #(
     output wire audio_bclk, audio_ws, audio_sd, amplifier_enable
 );
     wire sys_clk, pixel_clk, serial_clk, memory_clk, sys_locked, video_locked;
-    gowin_board_clocks clocks (.sys_ref(sys_ref),.video_ref(video_ref),.reset_button(reset_button),
-        .sys_clk(sys_clk),.pixel_clk(pixel_clk),.serial_clk(serial_clk),.sdram_clk(sdram_clk),
-        .sys_locked(sys_locked),.video_locked(video_locked));
     // 64 MHz / 8 = 8 MHz CPU and local-memory clock.
-    CLKDIV #(.DIV_MODE("8"),.GSREN("false")) cpu_divider (
-        .HCLKIN(sys_clk),.RESETN(sys_locked && !reset_button),.CALIB(1'b1),.CLKOUT(memory_clk));
+    gowin_board_clocks #(.SYS_DIVIDE(8)) clocks (.sys_ref(sys_ref),.video_ref(video_ref),.reset_button(reset_button),
+        .sys_clk(sys_clk),.pixel_clk(pixel_clk),.serial_clk(serial_clk),.sdram_clk(sdram_clk),
+        .sys_locked(sys_locked),.video_locked(video_locked),.sys_divided_clk(memory_clk));
     wire sys_reset, pixel_reset, audio_reset, async_reset, audio_alive;
     wire audio_enable, audio_ready, audio_underrun, audio_frame_strobe;
     cb_board_control control (.sys_clk(sys_clk),.pixel_clk(pixel_clk),.audio_clk(audio_ref),

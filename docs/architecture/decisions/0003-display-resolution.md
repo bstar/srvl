@@ -17,6 +17,11 @@ with backlighting; leave the panel and interface selection open.
 
 ## Consequences
 
+Owner instruction, **2026-12-02**: use a generic low-cost panel.
+[ADR 0012](0012-generic-panel-and-cost-ceiling.md) records it. The image stays
+complete and exact, but the panel may have unused rows that the case covers.
+That replaces the stricter reading in the next paragraph.
+
 Owner clarification, **2026-11-17**: Lynx mode fills the **entire 320 × 204
 logical screen**, with each original pixel represented by exactly 2×2 pixels.
 **No added black borders, cropping or missing source pixels** are part of the

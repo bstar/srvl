@@ -54,7 +54,7 @@
         "$scopeinfo": 33,
         "IBUF": 5,
         "rPLL": 2,
-        "CLKDIV": 2,
+        "CLKDIV": 1,
         "DFFP": 9,
         "ALU": 2623,
         "DFFR": 557,
@@ -107,7 +107,7 @@
         "available": 384
       },
       "LUT4": {
-        "used": 10291,
+        "used": 10379,
         "available": 20736
       },
       "IOLOGICO": {
@@ -159,28 +159,28 @@
         "available": 24
       },
       "CLKDIV": {
-        "used": 2,
+        "used": 1,
         "available": 8
       }
     },
     "clocks": {
       "memory_clk": {
-        "estimated_mhz": 21.22,
+        "estimated_mhz": 22.79,
         "target_mhz": 8.0,
         "passed": true
       },
       "clocks.pixel_clk": {
-        "estimated_mhz": 71.69,
+        "estimated_mhz": 72.72,
         "target_mhz": 25.2,
         "passed": true
       },
       "control.audio_clk": {
-        "estimated_mhz": 186.22,
+        "estimated_mhz": 184.81,
         "target_mhz": 12.29,
         "passed": true
       },
       "clocks.sys_clk": {
-        "estimated_mhz": 83.41,
+        "estimated_mhz": 80.48,
         "target_mhz": 64.0,
         "passed": true
       }
@@ -188,9 +188,11 @@
     "seed": 1,
     "board_timing_signoff": false,
     "physical_testing": false,
-    "passed": true
+    "passed": true,
+    "cpu_clock_source": "system PLL output divider (CLKOUTD, 64 MHz / 8); a CLKDIV at 8 cannot be packed for this family",
+    "rerouted": "2026-12-02"
   },
-  "bitstream_packaged": false,
+  "bitstream_packaged": true,
   "physical_testing": false,
   "source_sha256": {
     "firmware/enhanced-demo.s": "3e86fa2a02f768c9d2629b2d3ce0eec18de8d47968bf7485dd1c9bdee926797f",
@@ -203,7 +205,7 @@
     "hardware/audio/lynx_audio_output.sv": "bbfb15787279dd3a9d409d497ccbfb098ca6b2d896b6cdeab583a46df0d6660f",
     "hardware/boards/tang_nano20k/cb_board_control.sv": "ee1acee915ba787a86ee83c0d1fe72fc79dbc6e637885bf2781521e7751c79f4",
     "hardware/boards/tang_nano20k/cb_reset_sync.sv": "f871d621c4aa5bbef091198636f1e0133ec422995fe14925246ffeffeda18099",
-    "hardware/boards/tang_nano20k/gowin_board_clocks.sv": "31212baaee9eaf2fa90fbc98c9c126622ceb1a4132debb7e9eeac6290a6d661b",
+    "hardware/boards/tang_nano20k/gowin_board_clocks.sv": "faca34e04f7aadb24bc387debedc96c8e9794528bb7a4eed16eb4325bfce9730",
     "hardware/boards/tang_nano20k/pins.json": "7a2885224cc74c417861b04e79f9b12afe43881a198ea402e87b127cfc639f44",
     "hardware/enhanced/cb_abi_pkg.sv": "f6b5fa86c910655f5a637450ddfe8c38a4e7237fc4e63381cbbdb441bf4a5fbe",
     "hardware/enhanced/cb_blitter_mmio.sv": "9308c2599756ca1a9e37a187ffd9041e48ec568f9d72b7242fd4c7a340b71213",
@@ -215,17 +217,17 @@
     "hardware/enhanced/cb_video_control.sv": "150d052dea132d98409d627f18e60795463eb52d0c6cae39fea426cdf0e180e1",
     "hardware/enhanced/graphics-abi.json": "fba6484b11463583dc4101086c6ecccad58cb1c0eb6d0d479d7e19010fd0de5d",
     "hardware/enhanced/system/cb_enhanced_system.sv": "10d2c8bdd28d817f52fc28a6cf22dc83729941d82f840f27addf6b145f8ba3c1",
-    "hardware/enhanced/system/cb_enhanced_tang_board.sv": "b5e7c6a01ae1e8029938a7a9633bc06f6ecd97011278f2a5a95322b521558e9d",
+    "hardware/enhanced/system/cb_enhanced_tang_board.sv": "9e04b17c6b40f027c06481f33d592083527957a19ff619a75548652d3e2562a7",
     "hardware/enhanced/system/cb_serial_pad.sv": "69daf1bd0fcc1292b01fe1512b5afc548c14c198e1b6b3615e20725364b1c1df",
     "hardware/memory/cb_graphics_arbiter.sv": "1bfb30c0e4f13e30c73da5257d0d3039e350528f9fe8c08edf88fbc949264885",
     "hardware/memory/cb_graphics_sdram.sv": "9c83bd17adb97c0bca767ea1fc5bbc193fec6b6d2297049a945cf9ca4046b20c",
     "hardware/tang/lynx_uart.sv": "88dca470f5111e120cf9925df686fef7e800a24db1b67ada3ea016fa1b6cf9f6",
-    "nix/enhanced-system.nix": "5f64d57e71d4ea68e2986e3d3e3c314c6b5259ae8fcc86e2ecbc192e0ace8748",
+    "nix/enhanced-system.nix": "487d897a5d71e60edbdc407e24b6bd16041ee5f1b6bb1c4d4f65d0cef4a4d2bc",
     "patches/r65c02-corrections.patch": "3218b8106642112dff9f929cadaed7cc8ef4e59777b6350854f499447a7d1a1d",
     "scripts/generate-cpu.py": "c004f7dede211cc7c6be31ba521ba26c01d0d03450d7b6aac7aa910aa9c3a756",
     "scripts/make-graphics-abi.py": "c17d6eb0f5ca53c0cf90ceb53dad5a1f66db5beb76dafde8a103f5b34833b40c",
     "scripts/normalize-gowin-luts.py": "c106ad3437b171cc24cc18ac027faf60e0acae0308b4b0c19e73b639ae126166",
-    "scripts/prepare-enhanced-board.py": "d2ce3a0bd63da9842610e7b94d1677c3d69ce804c32dc7a762d918ca24ea8520",
+    "scripts/prepare-enhanced-board.py": "6c2ce91081d91dcb16901afe71d0d728ad327aeb3fe621830d69bcbd7724e0ed",
     "sim/audio-model.hpp": "347d03d9a938d7d20482c3bc8c8464a25ffd83b83e8311da17568f5faa5b24f9",
     "sim/enhanced-system.cpp": "aff883273a162dca1fc7abff1dbbe9aca46fb4107bd8debdd93eeb85e2d539ce",
     "sim/i2s-decoder.hpp": "ec8bcbb63f4578a3ae89fe6b8c2895a53db9d96155447a69aaadbc34c06f6f61",
@@ -236,5 +238,11 @@
   },
   "media_sha256": {
     "docs/images/enhanced-demo.png": "6e99936e63622ee8a1fd406a410e05c8a3b068322005ea058b833df4bbb98157"
+  },
+  "images": {
+    "srvl-enhanced-demo.fs": {
+      "sha256": "aaeb073c94de0f1193dce4eb197e5be50eefe9eb46adb2747469a7a0410763af",
+      "rom": "demo"
+    }
   }
 }

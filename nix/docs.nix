@@ -10,6 +10,7 @@ let
     root = ../.;
     fileset = lib.fileset.unions [
       ../README.md
+      ../LICENSE
       ../flake.nix
       ../flake.lock
       ../nix/docs.nix
