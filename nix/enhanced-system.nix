@@ -8,7 +8,11 @@
   yosys,
   nextpnr,
   cc65,
+  pkg-config,
+  SDL2,
   cpuHdl,
+  gameData,
+  graphicsData,
 }:
 let
   previewPython = python3.withPackages (ps: [ ps.pillow ]);
@@ -27,6 +31,10 @@ let
       ../sim/enhanced-system.cpp
       ../sim/sound.cpp
       ../sim/serial-pad.cpp
+      ../sim/io-timer.cpp
+      ../sim/main.cpp
+      ../sim/courier-enhanced-machine.hpp
+      ../scripts/preview-to-png.py
       ../sim/audio-model.hpp
       ../sim/i2s-decoder.hpp
       ../sim/scaled-blitter-model.hpp
@@ -126,6 +134,98 @@ let
         ln -s ${source} "$out/source"
         verilator --version > "$out/tool-version.txt"
       '';
+  # The stopwatches, at the real divider and at a short one that reaches the limit.
+  timerCheck =
+    runCommand "srvl-io-timer-check"
+      {
+        nativeBuildInputs = [
+          verilator
+          stdenv.cc
+          gnumake
+          python3
+        ];
+      }
+      ''
+        for divide in 8000 3; do
+          verilator --cc --exe --build -j 4 -Wall -Wno-DECLFILENAME --top-module cb_io_port --prefix Vio_port --Mdir "t$divide" \
+            "-GTIMER_DIVIDE=$divide" -CFLAGS '-O2 -std=c++17' ${source}/hardware/enhanced/cb_abi_pkg.sv \
+            ${source}/hardware/enhanced/cb_io_port.sv ${source}/sim/io-timer.cpp >> compile.log 2>&1 || { tail -100 compile.log; exit 1; }
+          "./t$divide/Vio_port" "$divide" >> test.log 2>&1 || { cat test.log; exit 1; }
+        done
+        cat test.log
+        test "$(grep -c '^PASS' test.log)" = 2
+        mkdir "$out"
+        cp compile.log test.log "$out/"
+        ln -s ${source} "$out/source"
+        verilator --version > "$out/tool-version.txt"
+      '';
+  # Circuit Courier's ROM, assembled for this machine, behind the prototype
+  # simulator's front end and self-test.
+  courierSimulator =
+    runCommand "srvl-courier-enhanced-simulator"
+      {
+        nativeBuildInputs = [
+          verilator
+          stdenv.cc
+          gnumake
+          pkg-config
+          SDL2
+          python3
+        ];
+      }
+      ''
+        printf '`verilator_config\nlint_off -file "%s"\n' ${cpuHdl}/cpu.v > upstream.vlt
+        verilator --cc --exe --build -j 4 -Wall -Wno-DECLFILENAME -Wno-PROCASSINIT \
+          --top-module cb_enhanced_system --prefix Venhanced_system --Mdir obj \
+          "-GROM_FILE=\"${gameData}/courier-enhanced.hex\"" \
+          -CFLAGS "-O3 -std=c++17 -DSRVL_ENHANCED -DCOURIER_FONT_FILE=\\\"${graphicsData}/font.hex\\\" -DCOURIER_SPRITE_FILE=\\\"${graphicsData}/sprites.hex\\\" $(pkg-config --cflags sdl2)" \
+          -LDFLAGS "$(pkg-config --libs sdl2)" \
+          upstream.vlt ${cpuHdl}/cpu.v ${source}/hardware/enhanced/*.sv ${source}/hardware/memory/*.sv ${source}/hardware/audio/*.sv \
+          ${source}/hardware/boards/tang_nano20k/cb_reset_sync.sv \
+          ${source}/hardware/enhanced/system/cb_enhanced_system.sv ${source}/sim/main.cpp \
+          > compile.log 2>&1 || { tail -100 compile.log; exit 1; }
+        mkdir -p "$out/bin" "$out/share/srvl"
+        cp obj/Venhanced_system "$out/bin/srvl-courier-enhanced"
+        cp compile.log "$out/share/srvl/"
+        ln -s ${gameData} "$out/share/srvl/rom"
+        ln -s ${source} "$out/share/srvl/source"
+        ln -s ${cpuHdl} "$out/share/srvl/cpu-source"
+      '';
+  # brief: boot, input, movement and timer checks, a few hundred frames.
+  # Otherwise the prototype's whole self-test: four circuits, near 3,000 frames.
+  courierTest =
+    brief:
+    runCommand "srvl-courier-enhanced-${if brief then "check" else "full"}"
+      {
+        nativeBuildInputs = [ python3 ];
+      }
+      ''
+        export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
+        ${courierSimulator}/bin/srvl-courier-enhanced --self-test ${lib.optionalString brief "--brief"} --output-dir artifacts > test.log 2>&1 || { cat test.log; exit 1; }
+        cat test.log
+        test "$(grep -c '^PASS' test.log)" = 1
+        mkdir "$out"
+        cp test.log artifacts/* "$out/"
+        for file in "$out"/*.ppm; do
+          python ${source}/scripts/preview-to-png.py "$file" "''${file%.ppm}.png"
+        done
+        python - "$out" ${gameData} <<'PY'
+        import hashlib,json,sys
+        from pathlib import Path
+        out,rom=map(Path,sys.argv[1:3])
+        load=json.loads((out/'load.json').read_text())
+        assert load['frames']>100 and load['swaps']>100
+        result={'scope':'Circuit Courier ROM assembled for the enhanced system, run in simulation by the prototype self-test; every displayed frame compared with the prototype display rule; no board, no physical test',
+                'brief':${if brief then "True" else "False"},
+                'rom_sha256':hashlib.sha256((rom/'courier-enhanced.bin').read_bytes()).hexdigest(),
+                'prototype_rom_sha256':hashlib.sha256((rom/'courier.bin').read_bytes()).hexdigest(),
+                'load':load,'physical_testing':False,'passed':True}
+        (out/'evidence.json').write_text(json.dumps(result,indent=2)+'\n')
+        PY
+        ln -s ${courierSimulator} "$out/simulator"
+      '';
+  courierCheck = courierTest true;
+  courierFull = courierTest false;
   mapping =
     runCommand "srvl-enhanced-board-mapping"
       {
@@ -231,11 +331,15 @@ in
 {
   inherit
     constraints
+    courierCheck
+    courierFull
+    courierSimulator
     mapping
     roms
     route
     routeCheck
     soundCheck
     systemCheck
+    timerCheck
     ;
 }

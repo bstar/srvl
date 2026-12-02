@@ -79,11 +79,13 @@ let
       ''
         python ${../scripts/make-mazes.py} maze-data.inc
         cmp maze-data.inc ${../firmware/maze-data.inc}
+        python ${../scripts/make-assets.py} assets --firmware courier-assets.inc
+        cmp courier-assets.inc ${../firmware/courier-assets.inc}
         python ${../scripts/build-rom.py} ${../firmware} "$out"
         ln -s ${graphics-data}/font.hex "$out/font.hex"
         ln -s ${graphics-data}/sprites.hex "$out/sprites.hex"
         cd "$out"
-        sha256sum courier.bin font.hex sprites.hex > sha256.txt
+        sha256sum courier.bin courier-enhanced.bin font.hex sprites.hex > sha256.txt
       '';
   project = lib.fileset.toSource {
     root = ../.;
@@ -181,6 +183,7 @@ in
     cpu-directed
     cpu-functional
     game-data
+    graphics-data
     simulator
     simulator-flat
     game-check

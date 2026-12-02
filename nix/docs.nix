@@ -18,6 +18,7 @@ let
       ../nix/tang-bitstream.nix
       ../nix/enhanced.nix
       ../nix/enhanced-system.nix
+      ../nix/software.nix
       ../docs
       ../hardware
       ../sim/README.md
@@ -42,6 +43,10 @@ let
       ../sim/native-graphics.cpp
       ../sim/enhanced-system.cpp
       ../sim/sound.cpp
+      ../sim/io-timer.cpp
+      ../sim/main.cpp
+      ../sim/machine.hpp
+      ../sim/courier-enhanced-machine.hpp
       ../sim/serial-pad.cpp
       ../tools
       ../checks

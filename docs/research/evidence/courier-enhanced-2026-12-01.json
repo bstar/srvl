@@ -1,0 +1,318 @@
+{
+  "reviewed_date": "2026-12-01",
+  "kind": "courier-enhanced",
+  "scope": "Circuit Courier assembled for the enhanced top and run by the prototype's controller-driven self-test in digital simulation; every displayed frame compared with the prototype display rule; stopwatch registers against an independent model; board top re-routed with the demo ROM; no loader, bitstream or physical test",
+  "full_campaign": {
+    "scope": "Circuit Courier ROM assembled for the enhanced system, run in simulation by the prototype self-test; every displayed frame compared with the prototype display rule; no board, no physical test",
+    "rom_sha256": "832eca625bb48f1b04841ab27bdaf4a348cd519fadad9bbe951ddb4a2535a6bf",
+    "prototype_rom_sha256": "4f3d6f0478fa988558697718b334811bad4cfdaef653703547d33ecf304d4957",
+    "load": {
+      "machine": "enhanced",
+      "frames": 2560,
+      "black_frames_before_display": 40,
+      "swaps": 2528,
+      "frames_without_a_swap": 0,
+      "frames_with_late_writes": 0,
+      "late_writes": 0,
+      "frames_differing_from_prototype_rule": 0,
+      "post_swap_work_max_ms": 6.39112,
+      "swap_to_request_max_ms": 12.8892,
+      "swap_to_request_mean_ms": 5.83051,
+      "opcode_fetches_max_per_frame": 42232,
+      "map_entry_writes_max_per_frame": 1275,
+      "graphics_commands_max_per_frame": 1007,
+      "swap_to_request_histogram_ms": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        2014,
+        490,
+        2,
+        0,
+        0,
+        0,
+        3,
+        4,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "physical_testing": false,
+    "passed": true
+  },
+  "brief_check": {
+    "rom_sha256": "832eca625bb48f1b04841ab27bdaf4a348cd519fadad9bbe951ddb4a2535a6bf",
+    "load": {
+      "machine": "enhanced",
+      "frames": 131,
+      "black_frames_before_display": 25,
+      "swaps": 111,
+      "frames_without_a_swap": 0,
+      "frames_with_late_writes": 0,
+      "late_writes": 0,
+      "frames_differing_from_prototype_rule": 0,
+      "post_swap_work_max_ms": 5.32478,
+      "swap_to_request_max_ms": 11.7071,
+      "swap_to_request_mean_ms": 5.7268,
+      "opcode_fetches_max_per_frame": 42228,
+      "map_entry_writes_max_per_frame": 1275,
+      "graphics_commands_max_per_frame": 1007,
+      "swap_to_request_histogram_ms": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        99,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "physical_testing": false,
+    "passed": true
+  },
+  "stopwatch_component": {
+    "scope": "cb_io_port stopwatches against an independent model, every register read on every clock; digital simulation only",
+    "runs": [
+      {
+        "clocks_per_millisecond": 8000,
+        "clocks": 3200002,
+        "random_writes": 424359,
+        "register_reads": 18234264
+      },
+      {
+        "clocks_per_millisecond": 3,
+        "clocks": 18600187,
+        "random_writes": 81809,
+        "register_reads": 3490872,
+        "saturation_and_restart_checked": true
+      }
+    ],
+    "physical_testing": false,
+    "passed": true
+  },
+  "fault_injection": {
+    "scope": "single faults built as separate copies of the tree; each must fail the named check",
+    "caught": {
+      "scanout fetches the first rows at the swap": "courier-enhanced-check",
+      "sprites drawn in band 7": "courier-enhanced-check",
+      "paper color not shifted into the bank field": "courier-enhanced-check",
+      "highlight ink from the wrong palette entry": "courier-enhanced-check",
+      "sprites drawn in reverse slot order": "courier-enhanced-full",
+      "stopwatch divider one count long": "io-timer-check",
+      "stopwatch limit one millisecond early": "io-timer-check",
+      "tick wins over clear": "io-timer-check",
+      "latch takes count plus one": "io-timer-check",
+      "any stopwatch write sets run": "io-timer-check"
+    },
+    "not_caught": {
+      "sprite flips ignored": "the game never sets a flip bit"
+    },
+    "not_counted": [
+      "live count read instead of held copy: rejected by lint",
+      "stopwatches swapped on read and write: not observable",
+      "clear and tick reordered on the divider: equivalent"
+    ]
+  },
+  "board": {
+    "scope": "enhanced skeleton bench top placed and routed with open tools; frequency estimates for four clock nets only, no serializer/DSP/I/O timing model, no cross-domain analysis and no physical test",
+    "mapping": {
+      "scope": "enhanced skeleton bench top: R65C02, block-RAM memory and demo ROM, MMIO blitter, video control, tile planes, native scanout, buttons over a serial pad, four-voice sound with filter and I2S, shared SDRAM service, clock/reset, serializer primitives and I/O; mapped only",
+      "mapped_cells": {
+        "OBUF": 41,
+        "LUT4": 7345,
+        "DFFRE": 2038,
+        "$scopeinfo": 33,
+        "IBUF": 5,
+        "rPLL": 2,
+        "CLKDIV": 2,
+        "DFFP": 9,
+        "ALU": 2623,
+        "DFFR": 557,
+        "DFFNRE": 807,
+        "TLVDS_OBUF": 4,
+        "MUX2_LUT5": 1042,
+        "DFFS": 35,
+        "OSER10": 4,
+        "DFFE": 202,
+        "IOBUF": 32,
+        "DFFCE": 1,
+        "DFFSE": 10,
+        "MUX2_LUT6": 269,
+        "DFFNR": 34,
+        "MUX2_LUT7": 116,
+        "MUX2_LUT8": 42,
+        "DFF": 28,
+        "DPB": 4,
+        "DPX9B": 5,
+        "SP": 4,
+        "GND": 1,
+        "DFFNPE": 1,
+        "DFFNC": 28,
+        "DFFNCE": 114,
+        "DFFNP": 9,
+        "DFFNE": 288,
+        "SPX9": 15,
+        "VCC": 1,
+        "SDPX9B": 1
+      },
+      "block_rams": 29,
+      "registers": 4161,
+      "falling_edge_registers": 1281,
+      "lut1_to_lut4_cells": 7345,
+      "alu_cells": 2623,
+      "clock_pins_checked": 4208,
+      "logic_driven_clock_pins": 0,
+      "place_and_route_passed": false,
+      "board_timing_signoff": false,
+      "physical_testing": false,
+      "passed_synthesis_checks": true
+    },
+    "placed_resources": {
+      "VCC": {
+        "used": 1,
+        "available": 1
+      },
+      "IOB": {
+        "used": 46,
+        "available": 384
+      },
+      "LUT4": {
+        "used": 10291,
+        "available": 20736
+      },
+      "IOLOGICO": {
+        "used": 4,
+        "available": 384
+      },
+      "MUX2_LUT5": {
+        "used": 1042,
+        "available": 10368
+      },
+      "MUX2_LUT6": {
+        "used": 269,
+        "available": 5184
+      },
+      "MUX2_LUT7": {
+        "used": 116,
+        "available": 2592
+      },
+      "MUX2_LUT8": {
+        "used": 42,
+        "available": 2592
+      },
+      "ALU": {
+        "used": 2946,
+        "available": 15552
+      },
+      "GND": {
+        "used": 1,
+        "available": 1
+      },
+      "DFF": {
+        "used": 4161,
+        "available": 15552
+      },
+      "BSRAM": {
+        "used": 29,
+        "available": 46
+      },
+      "GSR": {
+        "used": 1,
+        "available": 1
+      },
+      "rPLL": {
+        "used": 2,
+        "available": 2
+      },
+      "BUFG": {
+        "used": 2,
+        "available": 24
+      },
+      "CLKDIV": {
+        "used": 2,
+        "available": 8
+      }
+    },
+    "clocks": {
+      "memory_clk": {
+        "estimated_mhz": 21.22,
+        "target_mhz": 8.0,
+        "passed": true
+      },
+      "clocks.pixel_clk": {
+        "estimated_mhz": 71.69,
+        "target_mhz": 25.2,
+        "passed": true
+      },
+      "control.audio_clk": {
+        "estimated_mhz": 186.22,
+        "target_mhz": 12.29,
+        "passed": true
+      },
+      "clocks.sys_clk": {
+        "estimated_mhz": 83.41,
+        "target_mhz": 64.0,
+        "passed": true
+      }
+    },
+    "seed": 1,
+    "board_timing_signoff": false,
+    "physical_testing": false,
+    "passed": true
+  },
+  "bitstream_packaged": false,
+  "physical_testing": false,
+  "source_sha256": {
+    "firmware/courier.s": "426f9737a015cae5d7488cea9e744d87381bdb08119dca2941976ef78b86e19e",
+    "firmware/courier-enhanced.s": "83afa3cebefdaabee9b9f77db187601c77fd8502849f6846a15e4a758dd7bf80",
+    "firmware/courier-enhanced.inc": "ce3b0d706efe3c0508663efc2b6adcc5153f390f184f9f80b5bb01aef2fbc5fa",
+    "firmware/courier-enhanced-zp.inc": "e801e5751179b8ce9f32b8fbef30fa3364c053989cf1986b893c934c556c89e4",
+    "firmware/courier-assets.inc": "ff4121cc2c834bb4b79fb228a64af77bc94ffe05ac98ab35bbd4063c549826fe",
+    "firmware/graphics-abi.inc": "257d45fd37ef54dccc9ed75c0ed00dfe48cdbb6ca47d1f3fb0f8bb2b7e054820",
+    "firmware/rom.cfg": "a8640e35b542d6f9b6d1a3c8422a07c08a9cdd84b300120a55577a80ef084eed",
+    "flake.lock": "19dd881fa06fb19667bdb9ccb0b094ff9386a8ceee30657667868dd6a000b77a",
+    "hardware/enhanced/cb_abi_pkg.sv": "f6b5fa86c910655f5a637450ddfe8c38a4e7237fc4e63381cbbdb441bf4a5fbe",
+    "hardware/enhanced/cb_io_port.sv": "f251b2a538dce47fa65644b7fb96b3bdb95556790cca31c0de54fc33e32223e5",
+    "hardware/enhanced/cb_native_scanout.sv": "1af99210f8dd2a1fab4fe70dbf7f3b58bb9f9de5465ebab09fa528fa4a62a249",
+    "hardware/enhanced/cb_video_control.sv": "150d052dea132d98409d627f18e60795463eb52d0c6cae39fea426cdf0e180e1",
+    "hardware/enhanced/cb_tile_planes.sv": "fdf40682ea65a22b6bd988e19784ff7082187e6b9944eb416e9b1c0c6c1f3094",
+    "hardware/enhanced/cb_blitter_mmio.sv": "9308c2599756ca1a9e37a187ffd9041e48ec568f9d72b7242fd4c7a340b71213",
+    "hardware/enhanced/cb_scaled_blitter.sv": "971bbb6570c1f285a8cbf3b54f150d933ce248b1e3df0485375b6c5e52ce0098",
+    "hardware/enhanced/cb_sound.sv": "3f452d8aa0c1f905cb8af5224b3c7d436008d9ebc7c0921794aa76e3bb8dace6",
+    "hardware/enhanced/graphics-abi.json": "fba6484b11463583dc4101086c6ecccad58cb1c0eb6d0d479d7e19010fd0de5d",
+    "hardware/enhanced/system/cb_enhanced_system.sv": "10d2c8bdd28d817f52fc28a6cf22dc83729941d82f840f27addf6b145f8ba3c1",
+    "hardware/memory/cb_graphics_arbiter.sv": "1bfb30c0e4f13e30c73da5257d0d3039e350528f9fe8c08edf88fbc949264885",
+    "hardware/memory/cb_graphics_sdram.sv": "9c83bd17adb97c0bca767ea1fc5bbc193fec6b6d2297049a945cf9ca4046b20c",
+    "nix/enhanced-system.nix": "5f64d57e71d4ea68e2986e3d3e3c314c6b5259ae8fcc86e2ecbc192e0ace8748",
+    "nix/software.nix": "62f17a9c5e6d9bb651b5b0dfb9d1ac1dd379524c733a58d675ae35b6b8dc6485",
+    "scripts/build-rom.py": "449d7c041542f0a47d73f7a6f4109248ad26e8c471c06398645af04c8365afe7",
+    "scripts/make-assets.py": "b32e894679bc8fa893075a9c29e0f35427584cb54cdfc6541f0fa9610a65b622",
+    "scripts/make-graphics-abi.py": "c17d6eb0f5ca53c0cf90ceb53dad5a1f66db5beb76dafde8a103f5b34833b40c",
+    "sim/main.cpp": "30afbbb20745dcbea5e83f48b6d1f1a019e7a4ac6bc3a36d8bb65feeaa42e688",
+    "sim/machine.hpp": "f8d9aee3162ab56d93ed0890bdaae3de70cd25538cbf50cea3b611d7b238e352",
+    "sim/courier-enhanced-machine.hpp": "9b4d4018fc554472591ee4346934978b14491114786b9be7d6854934042764f3",
+    "sim/io-timer.cpp": "00c51898d24fe26253a79bf624452f198445189f07e5650bf3654d991bce016a",
+    "sim/sdram-model.hpp": "4be149d3921143653969221cf71a3741d18ad4a1dfe4c4971b24c67d2ff69cf6",
+    "sim/audio-model.hpp": "347d03d9a938d7d20482c3bc8c8464a25ffd83b83e8311da17568f5faa5b24f9",
+    "sim/i2s-decoder.hpp": "ec8bcbb63f4578a3ae89fe6b8c2895a53db9d96155447a69aaadbc34c06f6f61"
+  },
+  "media_sha256": {
+    "docs/images/courier-enhanced.png": "ff8a63cab749bbdcbfcef90695c25e7d35d3af3da6ac5be7d1ec7f2f2f493757"
+  }
+}

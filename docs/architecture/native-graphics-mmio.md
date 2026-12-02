@@ -180,6 +180,14 @@ pattern row and writing `$15` stores it. From `$1000` up a word is a two-byte
 map entry and writing `$13` stores it. Either way the pointer then advances by
 one word.
 
+Scanout reads tile memory as it fills each row, and fills no row until six
+output lines before the canvas. From the moment the pending bits clear, a
+program therefore has 75 output lines, 2.38 ms, to change the top tile row of
+the frame it has just swapped in, and 0.51 ms more for each tile row below
+that. A map written top to bottom inside that allowance changes on the same
+frame as the sprites. The palette is read as pixels are shown, so it has until
+the first canvas line, 2.57 ms.
+
 Front surface 0 is `$100000` and 1 is `$140000`. Underrun and ownership fault are
 sticky until reset.
 
@@ -199,6 +207,10 @@ ignore writes.
 | `$11 + 4v` | Zero | Voice `v` step, high byte: applies both bytes |
 | `$12 + 4v` | Zero | Volume: left in bits 3:0, right in bits 7:4 |
 | `$13 + 4v` | Zero | Bit 0 gate; bit 1 noise in place of square |
+| `$20 + 4t` | Bit 0 running | Stopwatch `t`: bit 0 run, bit 1 clear count and held value |
+| `$21 + 4t` | Held count, bits 7:0 | Copy the count to the held value; data ignored |
+| `$22 + 4t` | Held count, bits 15:8 | Ignored |
+| `$23 + 4t` | Held count, bits 23:16 | Ignored |
 
 There are four voices, `v` = 0 to 3. Pitch is `step × 1,000,000 / 2^21` Hz,
 about 0.477 Hz per count and 31.2 kHz at most. The held low byte is shared, so
@@ -208,6 +220,15 @@ disabled the mix is zero and the filter is cleared; voices keep their settings.
 
 Buttons are sampled every CPU cycle with no debounce and no frame latch. Read
 the register once per frame and work from the copy.
+
+There are two stopwatches, `t` = 0 and 1. Each counts milliseconds of CPU
+clock, 8,000 cycles to the count, and stops at 5,999,999, which is 99:59.999.
+A stopped stopwatch keeps its place within the millisecond. To read one, write
+anything to its low byte and then read the three bytes: they come from the
+held copy, so the value cannot change between bytes and an interrupted read
+is harmless. The [component test](../../sim/io-timer.cpp) reads every register
+of both on every clock against a model, at the real divider and at a short one
+that reaches the limit.
 
 ## Independent acceptance
 

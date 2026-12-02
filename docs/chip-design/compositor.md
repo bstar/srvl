@@ -92,9 +92,13 @@ boundary by the same request that swaps surfaces, so a frame's sprites and its
 scroll always arrive together. See the
 [video registers](../architecture/native-graphics-mmio.md#video-control-at-4500).
 
-Tile memory is different: a write lands immediately. Changing a map or pattern
-that is on screen shows partway down the frame. Load tiles while the plane is
-disabled or off screen, or accept the tear.
+Tile memory is different: a write lands immediately, and scanout reads it as
+it fills each row. No row is filled until six output lines before the canvas,
+so the 2.38 ms after a swap is when a program can change the map for the
+coming frame; a tile row further down the screen can be written later, by
+0.51 ms per row. A write that arrives after its row has been fetched shows
+partway down the frame. Larger changes belong where the plane is disabled or
+off screen.
 
 There is no per-line scroll. Each row latches the scroll registers when its
 fetch starts, so the hardware path for it exists, but the registers only

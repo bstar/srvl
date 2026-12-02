@@ -59,6 +59,22 @@ The desktop session supplies the display/audio services. Build dependencies and
 runtime libraries are Nix-managed. No Quartus, FPGA, Atari ROM, installed SDL
 development package, or global executable installation is needed.
 
+## The same game on the enhanced machine
+
+```sh
+nix --extra-experimental-features 'nix-command flakes' run .#sim-enhanced
+nix --extra-experimental-features 'nix-command flakes' build .#courier-enhanced-check -o build/courier-enhanced-check -L
+nix --extra-experimental-features 'nix-command flakes' build .#courier-enhanced-full -o build/courier-enhanced-full -L
+```
+
+`sim-enhanced` is this frontend built around the [enhanced top](../docs/milestones/enhanced-skeleton.md)
+with its SDRAM, video and audio pin models. It simulates about one frame a
+second on a desktop, so it is for looking at a screen, not for playing. The
+check is the first part of the self-test below, through the race timer; it is
+in `nix flake check`. The full target is the whole four-circuit campaign and
+takes most of an hour. Both write `load.json`, the measured frame load. The
+[milestone record](../docs/milestones/courier-enhanced.md) explains the port.
+
 ## Checks and evidence
 
 ```sh

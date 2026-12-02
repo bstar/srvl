@@ -51,7 +51,11 @@
       };
       documentation = pkgs.callPackage ./nix/docs.nix { };
       enhanced = pkgs.callPackage ./nix/enhanced.nix { cpuHdl = software.cpu-hdl; };
-      enhancedSystem = pkgs.callPackage ./nix/enhanced-system.nix { cpuHdl = software.cpu-hdl; };
+      enhancedSystem = pkgs.callPackage ./nix/enhanced-system.nix {
+        cpuHdl = software.cpu-hdl;
+        gameData = software.game-data;
+        graphicsData = software.graphics-data;
+      };
       tang = pkgs.callPackage ./nix/tang.nix { lynxHdl = lynxAudit.hdl; };
       tangBoard = pkgs.callPackage ./nix/tang-board.nix {
         lynxHdl = lynxAudit.hdl;
@@ -190,6 +194,10 @@
         native-graphics-check = enhanced.nativeCpuCheck;
         enhanced-system-check = enhancedSystem.systemCheck;
         sound-check = enhancedSystem.soundCheck;
+        io-timer-check = enhancedSystem.timerCheck;
+        courier-enhanced-sim = enhancedSystem.courierSimulator;
+        courier-enhanced-check = enhancedSystem.courierCheck;
+        courier-enhanced-full = enhancedSystem.courierFull;
         enhanced-demo-rom = enhancedSystem.roms;
         enhanced-board-mapping = enhancedSystem.mapping;
         enhanced-board-route = enhancedSystem.route;
@@ -275,6 +283,11 @@
           program = "${software.simulator}/bin/srvl-sim";
           meta.description = "Play Circuit Courier on the SRVL HDL prototype";
         };
+        sim-enhanced = {
+          type = "app";
+          program = "${enhancedSystem.courierSimulator}/bin/srvl-courier-enhanced";
+          meta.description = "Run Circuit Courier on the simulated enhanced console (about one frame a second)";
+        };
         docs = {
           type = "app";
           program = "${documentation.server}/bin/srvl-docs";
@@ -309,6 +322,8 @@
         native-graphics = enhanced.nativeCpuCheck;
         enhanced-system = enhancedSystem.systemCheck;
         sound = enhancedSystem.soundCheck;
+        io-timer = enhancedSystem.timerCheck;
+        courier-enhanced = enhancedSystem.courierCheck;
         enhanced-board = enhancedSystem.routeCheck;
         tang-system-mapping = tang.systemSizing;
         tang-av-mapping = tang.avSizing;

@@ -108,7 +108,7 @@ now pass six cold/warm boots, CPU asset uploads, completion IRQs and three clock
 configurations. The [enhanced top](milestones/enhanced-skeleton.md) adds native scanout,
 front/back ownership, two [tile planes](chip-design/compositor.md), buttons and
 four-voice sound, runs a CPU-drawn demo in simulation and routes on Tang with
-open tools; a game remains open. With the [enhanced elastic memory service](milestones/enhanced-memory.md),
+open tools, and [Circuit Courier](milestones/courier-enhanced.md) plays on it in simulation. With the [enhanced elastic memory service](milestones/enhanced-memory.md),
 the renderer-only frame budgets pass across front-read phases and are regression
 limits; [project status](project-status.md) carries the current figures. Complete-system throughput and enhanced timing remain unqualified;
 preserve both baselines and measure the combined CPU, blitter and scanout workload.

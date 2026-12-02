@@ -11,6 +11,11 @@
 //   otherwise uncovered, shown black
 // The 256-entry RGB444 palette is written from its own clock and read in the
 // video domain.
+// The frame is presented at the first pixel clock after the last active line,
+// but no row is fetched until FIRST_LEAD output lines before the canvas. Tile
+// memory and scroll values are read as each row is filled, so the time from
+// the swap to that point (75 lines, 2.38 ms) is when a program may change
+// them for the coming frame without the change showing part-way down.
 // Both resets must be asserted together; release each in its own clock domain.
 module cb_native_scanout #(
     parameter [22:0] SURFACE_BASE=23'h100000
@@ -43,6 +48,7 @@ module cb_native_scanout #(
 );
     localparam [9:0] TOP=10'd36, BOTTOM=10'd444;
     localparam [7:0] LAST_ROW=8'd203, LAST_WORD=8'd159;
+    localparam [9:0] FIRST_LEAD=10'd6;
     // Only the writer of a bank can modify it. A request for row N+2 is sent
     // after both displayed copies of N have finished, never during its reads.
     (* ram_style="block", no_rw_check=1 *) reg [31:0] lines[0:511];
@@ -124,8 +130,7 @@ module cb_native_scanout #(
                 PRESENT: state<=SNAPSHOT;
                 SNAPSHOT: begin
                     frame_bank<=display_bank; frame_valid<=display_valid;
-                    if(display_valid) state<=START;
-                    else begin ack_valid<=0; state<=ACK; end
+                    ack_valid<=display_valid; state<=ACK;
                 end
                 // The planes latch this row and their scroll values here,
                 // after the frame owner has applied them at PRESENT.
@@ -162,7 +167,9 @@ module cb_native_scanout #(
     wire _unused_next_canvas=next_canvas_y[9];
     wire next_pair_start=h_count==799 && v_count>=TOP-10'd1 && v_count<BOTTOM-10'd1 && !next_canvas_y[0];
     wire row_ready=line_valid[next_source_y[0]] && line_number[next_source_y[0]]==next_source_y;
-    wire can_prefetch=next_line<2 || (v_count>=TOP && v_count<BOTTOM &&
+    // Rows 0 and 1 have a free buffer each and are fetched just before the
+    // canvas; row N+2 waits until both copies of row N have been shown.
+    wire can_prefetch=v_count<BOTTOM && (next_line<2 ? v_count>=TOP-FIRST_LEAD:
                       v_count>=TOP+({2'b0,next_line}-10'd1)*10'd2);
     always @(posedge video_clk) begin
         line_word<=lines[{display_buffer,h_count[9:2]}];
@@ -197,9 +204,11 @@ module cb_native_scanout #(
             if(new_ack) begin
                 seen_ack<=ack_sync;
                 if(!discard_reply && !frame_boundary) begin
-                    line_valid[request_bank]<=ack_valid;
-                    line_number[request_bank]<=request_line;
                     if(request_frame) frame_available<=ack_valid;
+                    else begin
+                        line_valid[request_bank]<=ack_valid;
+                        line_number[request_bank]<=request_line;
+                    end
                 end
             end
             if(frame_boundary) begin
@@ -211,7 +220,7 @@ module cb_native_scanout #(
                 if(pending_frame) begin
                     request_frame<=1; request_bank<=0; request_line<=0;
                     request_toggle<=!request_toggle;
-                    pending_frame<=0; discard_reply<=0; next_line<=1;
+                    pending_frame<=0; discard_reply<=0;
                 end else if(!discard_reply && next_line<=LAST_ROW && can_prefetch) begin
                     request_frame<=0; request_bank<=next_line[0]; request_line<=next_line;
                     line_valid[next_line[0]]<=0;

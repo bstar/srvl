@@ -22,7 +22,7 @@ legacy bench top.
 | [cb_tile_planes.sv](../../hardware/enhanced/cb_tile_planes.sv) | Two scrolling 64 × 32 tile maps and 256 shared 8 × 8 patterns in block RAM. See [tile planes](../chip-design/compositor.md) |
 | [cb_video_control.sv](../../hardware/enhanced/cb_video_control.sv) | CPU registers at `$4500`: enable, swap and plane latch, frame counter, palette port, plane scroll, tile memory port, underrun and ownership-fault status |
 | [cb_sound.sv](../../hardware/enhanced/cb_sound.sv) | Four voices, square or noise, each with its own left and right volume. Runs on the system clock and feeds the filter and I²S transmitter the legacy path already uses |
-| [cb_io_port.sv](../../hardware/enhanced/cb_io_port.sv) | CPU registers at `$4600`: buttons, audio status, and the crossing that carries sound register writes to the system clock |
+| [cb_io_port.sv](../../hardware/enhanced/cb_io_port.sv) | CPU registers at `$4600`: buttons, audio status, two millisecond stopwatches, and the crossing that carries sound register writes to the system clock |
 | [cb_serial_pad.sv](../../hardware/enhanced/system/cb_serial_pad.sv) | Bench controller on the board top only: each serial byte is the whole button state |
 | [enhanced-demo.s](../../firmware/enhanced-demo.s) | ROM that loads the palette, tiles and maps, uploads a sprite, then each frame clears, draws four scaled sprites, scrolls both planes, swaps, reads the buttons and sets three voices from them |
 
@@ -34,8 +34,10 @@ this light scene and nothing more is claimed.
 
 Two surfaces sit at `$100000` and `$140000`. The displayed one belongs to
 scanout. The CPU draws into the other and requests a swap; the swap is taken
-only at the scanout's frame boundary, before any row of the next frame is
-fetched, and the surface is then held for all 204 rows. Plane scroll and
+only at the scanout's frame boundary, at the end of the visible raster, and
+the surface is then held for all 204 rows. No row of the new frame is fetched
+until six output lines before the canvas, so tile memory can be rewritten in
+vertical blanking. Plane scroll and
 enables ride on the same request, so they change on the same frame as the
 sprites. `FRONT` and the pending bits change together in the CPU's view.
 
@@ -152,6 +154,11 @@ with that in mind. Adding sound moved the system estimate from 74.67 to
 79.69 MHz and the pixel estimate from 73.27 to 67.86 MHz without touching
 either path, which is that same placement noise.
 
+The tables are the build this page describes. Two stopwatch registers were
+added afterwards for the game; the [current figures](courier-enhanced.md#fit)
+are 10,291 LUT sites and 4,161 registers, and the evidence file below carries
+that later route.
+
 These are frequency estimates from tools with no serializer or I/O timing
 model and no cross-domain analysis, the same limits as the
 [legacy board build](tang-board-build.md). No bitstream is packaged.
@@ -175,5 +182,5 @@ here says nothing about the [dense renderer workloads](scaled-blitter.md) once
 they share the bus with scanout. The sound is three test tones chosen so that
 a wrong register shows up; nobody has listened to it, and the filter is still
 the provisional one. Buttons have only been held as levels in simulation, not
-pressed. Next: Circuit Courier or a comparable game on this top, and measure
-the combined load and the scanout deadline with it.
+pressed. [Circuit Courier](courier-enhanced.md) has since been run on this top
+as the first real program; the dense workloads are still ahead.

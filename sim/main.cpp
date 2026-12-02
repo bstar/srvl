@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+// The same front end drives either machine; the build chooses one.
+#ifdef SRVL_ENHANCED
+#include "courier-enhanced-machine.hpp"
+#else
 #include "machine.hpp"
+#endif
 #include <SDL.h>
 #include <algorithm>
 #include <chrono>
@@ -199,7 +204,7 @@ struct Maze {
     static int node(int px,int py) { return (px-32+16)/32+((py-56+16)/32)*8; }
     explicit Maze(const Console& c) {
         for (int n=0;n<32;++n) {
-            const unsigned a=0x2000+(7+n/8*4)*40+4+n%8*4;
+            const unsigned a=Console::tiles_base+(7+n/8*4)*40+4+n%8*4;
             check(c.writes[a]==1,"Maze junction was not drawn as floor");
             if (n%8<7 && c.writes[a+2]==1) masks[n]|=1;
             if (n%8>0 && c.writes[a-2]==1) masks[n]|=2;
@@ -245,7 +250,7 @@ struct Maze {
 static bool on_rail(const Console& c,int x,int y) {
     x-=32;y-=56;
     if (x<0 || x>224 || y<0 || y>96 || ((x%32)!=0 && (y%32)!=0)) return false;
-    const unsigned a=0x2000+(7+y/32*4)*40+4+x/32*4;
+    const unsigned a=Console::tiles_base+(7+y/32*4)*40+4+x/32*4;
     if (x%32) return c.writes[a+2]==1;
     if (y%32) return c.writes[a+80]==1;
     return c.writes[a]==1;
@@ -259,9 +264,9 @@ struct MazeDriver {
         if (last_y>=0 && py!=last_y) heading=py>last_y?4:8;
         last_x=px;last_y=py;
         const int slot=c.score()<3?8:56;
-        const int gx=c.writes[0x4100+slot]+((c.writes[0x4101+slot]&1)<<8),gy=c.writes[0x4102+slot];
+        const int gx=c.writes[Console::sprites_base+slot]+((c.writes[Console::sprites_base+1+slot]&1)<<8),gy=c.writes[Console::sprites_base+2+slot];
         const int goal=override_goal>=0?override_goal:Maze::node(gx,gy);
-        const bool ready=c.writes[0x2000+3*40+9]=='J' && c.writes[0x2000+3*40+15]=='A';
+        const bool ready=c.writes[Console::tiles_base+3*40+9]=='J' && c.writes[Console::tiles_base+3*40+15]=='A';
         std::array<bool,32> blocked{};
         if (!c.jammed()) for (unsigned i=0;i<c.enemies();++i) {
             const int ex=int(c.enemy_x(i)),ey=int(c.enemy_y(i));
@@ -315,7 +320,20 @@ struct MazeDriver {
     }
 };
 
-static void self_test(Application& app,const fs::path& out) {
+// What the machine measured about itself during the run, if it measures anything.
+static void write_load(const Console& c,const fs::path& out) {
+    c.report(std::cout);
+#ifdef SRVL_ENHANCED
+    std::ofstream file(out/"load.json");
+    file<<"{\"machine\":\""<<Console::name<<"\",";
+    c.report(file,true);
+    file<<"}\n";
+#endif
+}
+
+// brief stops after the boot, input, movement and timer checks: enough to show
+// the game running where a whole campaign would take too long to simulate.
+static void self_test(Application& app,const fs::path& out,bool brief=false) {
     fs::create_directories(out);
     auto& c=app.console;
     uint8_t held=0;
@@ -348,24 +366,18 @@ static void self_test(Application& app,const fs::path& out) {
                     check(!c.jammed() || moved==0,"Jammed guard did not freeze");
                 }
             }
-            check(c.model.diagnostic!=0xee,"CPU-executed RAM/ROM/unmapped bus test failed");
-            check(c.audio.size()==1600,"Expected 800 stereo sample pairs per video frame");
-            for (auto sample:c.audio)
-                check(sample==0 || sample==768 || sample==-768,"ROM voice amplitude is outside its programmed range");
-            // Separate voices have independent phases. Sequential CPU register
-            // writes need not yield sample-identical channels at zero crossings.
-            for (unsigned offset=0;offset<4;++offset)
-                check(c.writes[0x4300+offset]==c.writes[0x4308+offset],"ROM did not configure both stereo voices");
+            check(c.diagnostic()!=0xee,"CPU-executed RAM/ROM/unmapped bus test failed");
+            c.check_frame();
             captured_audio.insert(captured_audio.end(),c.audio.begin(),c.audio.end());
         }
     };
     auto ready=[&] {
-        for (unsigned i=0;i<60 && !(c.model.diagnostic&0x80);++i) frames(1);
-        check(c.model.diagnostic==0x80,"ROM did not boot to title/zero score");
+        for (unsigned i=0;i<60 && !(c.diagnostic()&0x80);++i) frames(1);
+        check(c.diagnostic()==0x80,"ROM did not boot to title/zero score");
         frames(2);
     };
     auto displayed_clock=[&](unsigned row,unsigned column) {
-        const unsigned base=0x2000+row*40+column;
+        const unsigned base=Console::tiles_base+row*40+column;
         check(c.writes[base+2]==':' && c.writes[base+5]=='.',"Timer is not MM:SS.mmm");
         auto digit=[&](unsigned n) {
             check(c.writes[base+n]>='0' && c.writes[base+n]<='9',"Invalid timer digit");
@@ -467,6 +479,13 @@ static void self_test(Application& app,const fs::path& out) {
     measured=clock_ms(8);app.step(false);
     check(clock_ms(8)==measured,"Pause changed the race timer");
     key(SDL_SCANCODE_P,true);key(SDL_SCANCODE_P,false);app.poll();
+    if (brief) {
+        c.screenshot((out/"gameplay.ppm").string());
+        write_wav(out/"gameplay.wav",captured_audio);
+        write_load(c,out);
+        std::cout<<"PASS: brief run on the "<<Console::name<<" machine: boot and bus checks, SDL pixels/input/focus/pause/reset, movement, slow mode, walls, reversal and the race timer\n";
+        return;
+    }
     reset();start();
     frames(1,16);frames(1);
     check(c.jammed(),"Z did not jam the guards");
@@ -493,8 +512,8 @@ static void self_test(Application& app,const fs::path& out) {
             unsigned edges=0;for (auto mask:maze.masks) for (auto bit:Maze::bits) if (mask&bit) ++edges;
             check(edges/2==std::array<unsigned,4>{46,43,40,38}[stage],"Wrong maze obstruction density");
             std::array<unsigned,6> layout={c.player_x(),c.player_y(),
-                c.writes[0x4108]+((c.writes[0x4109]&1u)<<8),c.writes[0x410a],
-                c.writes[0x4138]+((c.writes[0x4139]&1u)<<8),c.writes[0x413a]};
+                c.writes[Console::sprites_base+8]+((c.writes[Console::sprites_base+9]&1u)<<8),c.writes[Console::sprites_base+10],
+                c.writes[Console::sprites_base+56]+((c.writes[Console::sprites_base+57]&1u)<<8),c.writes[Console::sprites_base+58]};
             check(std::find(layouts.begin(),layouts.end(),layout)==layouts.end(),"Attempt repeated its random route");
             layouts.push_back(layout);
             std::array<int,5> points{};points[0]=Maze::node(int(c.player_x()),int(c.player_y()));
@@ -507,7 +526,7 @@ static void self_test(Application& app,const fs::path& out) {
             bool captured=false;
             for (unsigned i=0;i<4000 && c.state()==1;++i) {
                 if (c.score()<3) {
-                    points[c.score()+1]=Maze::node(int(c.writes[0x4108]+((c.writes[0x4109]&1u)<<8)),int(c.writes[0x410a]));
+                    points[c.score()+1]=Maze::node(int(c.writes[Console::sprites_base+8]+((c.writes[Console::sprites_base+9]&1u)<<8)),int(c.writes[Console::sprites_base+10]));
                     known|=1u<<c.score();
                 }
                 const auto input=driver.input(c,maze);
@@ -555,16 +574,17 @@ static void self_test(Application& app,const fs::path& out) {
     check(app.audio!=0,"Self-test requires an SDL audio device (dummy driver is supported)");
     SDL_PauseAudioDevice(app.audio,1);SDL_ClearQueuedAudio(app.audio);
     app.step(true);
-    check(SDL_GetQueuedAudioSize(app.audio)==1600*sizeof(int16_t),"SDL did not queue one frame of stereo samples");
+    check(SDL_GetQueuedAudioSize(app.audio)==c.audio.size()*sizeof(int16_t) && !c.audio.empty(),"SDL did not queue one frame of stereo samples");
     SDL_ClearQueuedAudio(app.audio);SDL_PauseAudioDevice(app.audio,0);
     reset();
     check(c.state()==0 && c.score()==0,"Hardware reset did not reboot the original ROM");
+    write_load(c,out);
     std::cout<<"PASS: CPU boot/bus checks, SDL pixels/input/focus/pause/reset, movement/slow mode, guard contact/speed limit, connected mazes, rails/walls/buffered turns/reversals, jam freeze, two-to-five guards, randomized qualified routes, frozen menus/retry penalty, cumulative score/progression/replay and stereo audio\n";
 }
 
 int main(int argc,char** argv) {
     try {
-        bool test=false,no_audio=false;
+        bool test=false,no_audio=false,brief=false;
         unsigned max_frames=0,benchmark=0;
         fs::path output="build/game-check";
         std::string screenshot;
@@ -572,6 +592,7 @@ int main(int argc,char** argv) {
             const std::string arg=argv[i];
             auto next=[&]() -> std::string { check(i+1<argc,"Missing argument after "+arg);return argv[++i]; };
             if (arg=="--self-test") test=true;
+            else if (arg=="--brief") brief=true;
             else if (arg=="--no-audio") no_audio=true;
             else if (arg=="--frames") max_frames=std::stoul(next());
             else if (arg=="--benchmark") benchmark=std::stoul(next());
@@ -581,7 +602,7 @@ int main(int argc,char** argv) {
                 std::cout<<"SRVL - Circuit Courier\n"
                     <<"Arrows/WASD steer, Z/Space starts or jams guards, X slows, Enter starts.\n"
                     <<"P pauses, R resets, F11 toggles fullscreen, Esc quits. Gamepads are supported.\n"
-                    <<"Options: --self-test --output-dir DIR --benchmark FRAMES --frames N --screenshot FILE.ppm --no-audio\n";
+                    <<"Options: --self-test [--brief] --output-dir DIR --benchmark FRAMES --frames N --screenshot FILE.ppm --no-audio\n";
                 return 0;
             } else throw std::runtime_error("Unknown option: "+arg);
         }
@@ -596,7 +617,7 @@ int main(int argc,char** argv) {
             return 0;
         }
         Application app(test,no_audio);
-        if (test) { self_test(app,output);return 0; }
+        if (test) { self_test(app,output,brief);return 0; }
         std::cout<<"Circuit Courier - arrows/WASD steer, Z/Space jam/start, X slow, P pause, R reset, Esc quit.\n"
             <<"Video driver: "<<SDL_GetCurrentVideoDriver()<<"; audio: "<<(app.audio?SDL_GetCurrentAudioDriver():"disabled")<<"\n"<<std::flush;
         auto deadline=std::chrono::steady_clock::now();
@@ -610,6 +631,7 @@ int main(int argc,char** argv) {
             else if (now-deadline>std::chrono::milliseconds(250)) deadline=now;
         }
         if (!screenshot.empty()) app.console.screenshot(screenshot);
+        app.console.report(std::cout);
         return 0;
     } catch (const std::exception& e) {
         std::cerr<<"FAIL: "<<e.what()<<"\n";

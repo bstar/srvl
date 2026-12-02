@@ -41,7 +41,9 @@ module cb_enhanced_tang_board #(
     wire [7:0] diagnostic;
     wire initialized, protocol_fault, ownership_fault, underrun, display_bank;
     wire [9:0] unused_video_x, unused_video_y;
-    wire unused_frame_valid, unused_snapshot_valid, unused_audio_frame_valid;
+    wire unused_frame_valid, unused_snapshot_valid, unused_audio_frame_valid, unused_trace_write, unused_trace_sync;
+    wire [15:0] unused_trace_address;
+    wire [7:0] unused_trace_data;
     wire [15:0] unused_audio_left, unused_audio_right, unused_snapshot_left, unused_snapshot_right;
     assign sdram_dq=dq_oe ? dq_out:32'bz;
     cb_enhanced_system #(.ROM_FILE(ROM_FILE)) system (
@@ -49,7 +51,8 @@ module cb_enhanced_tang_board #(
         .video_clk(pixel_clk),.video_reset(pixel_reset),
         .video_rgb(rgb),.video_de(video_de),.video_hsync(hsync),.video_vsync(vsync),
         .video_x(unused_video_x),.video_y(unused_video_y),.video_frame_valid(unused_frame_valid),
-        .diagnostic(diagnostic),.initialized(initialized),.protocol_fault(protocol_fault),
+        .diagnostic(diagnostic),.trace_address(unused_trace_address),.trace_data(unused_trace_data),.trace_write(unused_trace_write),.trace_sync(unused_trace_sync),
+        .initialized(initialized),.protocol_fault(protocol_fault),
         .ownership_fault(ownership_fault),.underrun(underrun),.display_bank(display_bank),
         .buttons(buttons),.audio_clk(audio_ref),.audio_reset(audio_reset),
         .audio_bclk(audio_bclk),.audio_ws(audio_ws),.audio_sd(audio_sd),.audio_frame_strobe(audio_frame_strobe),.audio_frame_valid(unused_audio_frame_valid),

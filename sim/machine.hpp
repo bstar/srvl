@@ -13,6 +13,9 @@ class Console {
 public:
     static constexpr unsigned width=320, height=204, clocks_per_frame=400*262;
     static constexpr unsigned clock_hz=clocks_per_frame*60;
+    // Where the game's screen tables are on this machine.
+    static constexpr unsigned tiles_base=0x2000, sprites_base=0x4100;
+    static constexpr const char* name="prototype";
     VerilatedContext context;
     Vsrvl_soc model{&context};
     std::array<uint32_t,width*height> pixels{};
@@ -56,6 +59,17 @@ public:
             if (++count>clocks_per_frame+8) throw std::runtime_error("Video frame timeout");
         } while(model.frame_count==old);
     }
+    uint8_t diagnostic() const { return model.diagnostic; }
+    // Per-frame checks that depend on this machine's sound hardware.
+    void check_frame() const {
+        if (audio.size()!=1600) throw std::runtime_error("Expected 800 stereo sample pairs per video frame");
+        for (auto sample:audio)
+            if (sample!=0 && sample!=768 && sample!=-768) throw std::runtime_error("ROM voice amplitude is outside its programmed range");
+        // Separate voices have independent phases. Sequential CPU register
+        // writes need not yield sample-identical channels at zero crossings.
+        for (unsigned offset=0;offset<4;++offset)
+            if (writes[0x4300+offset]!=writes[0x4308+offset]) throw std::runtime_error("ROM did not configure both stereo voices");
+    }
     unsigned player_x() const { return writes[0x4100] | ((writes[0x4101]&1u)<<8); }
     unsigned player_y() const { return writes[0x4102]; }
     unsigned enemy_x(unsigned i=0) const { return writes[0x4110+i*8] | ((writes[0x4111+i*8]&1u)<<8); }
@@ -65,6 +79,7 @@ public:
     unsigned score() const { return (model.diagnostic>>4)&3; }
     unsigned state() const { return model.diagnostic&3; }
     unsigned level() const { return writes[0x2000+4*40+31]-'1'; }
+    void report(std::ostream&) const {}
     void screenshot(const std::string& path) const {
         std::ofstream file(path,std::ios::binary);
         if (!file) throw std::runtime_error("Cannot write screenshot: "+path);

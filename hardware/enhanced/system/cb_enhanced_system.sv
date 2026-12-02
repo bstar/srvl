@@ -17,6 +17,8 @@
 // and released a few CPU edges after the graphics reset.
 module cb_enhanced_system #(
     parameter ROM_FILE="enhanced-demo.hex",
+    // memory_clk rate; the stopwatches count it down to milliseconds.
+    parameter integer CPU_HZ=8000000,
     parameter integer SDRAM_INIT_CYCLES=12800
 ) (
     // reset is synchronous to clk and also asserts the CPU-domain synchronizer.
@@ -29,6 +31,10 @@ module cb_enhanced_system #(
     output wire [9:0] video_x, video_y,
     output wire video_frame_valid,
     output wire [7:0] diagnostic,
+    // CPU bus, for observation only. Valid on the falling edge of memory_clk.
+    output wire [15:0] trace_address,
+    output wire [7:0] trace_data,
+    output wire trace_write, trace_sync,
     output wire initialized, protocol_fault, ownership_fault, underrun, display_bank,
     input wire [7:0] buttons,
     input wire audio_clk, audio_reset,
@@ -55,10 +61,10 @@ module cb_enhanced_system #(
     wire [15:0] address;
     wire [7:0] write_data, graphics_data, video_data, io_data;
     wire write_enable, irq;
-    wire _unused_write_n, _unused_read_enable, _unused_sync;
+    wire _unused_write_n, _unused_read_enable;
     reg [7:0] read_data;
     core cpu (.clk_clk_i(cpu_clk),.rst_rst_n_i(!cpu_reset),.d_i(read_data),.a_o(address),.d_o(write_data),
-        .wr_o(write_enable),.wr_n_o(_unused_write_n),.rd_o(_unused_read_enable),.sync_o(_unused_sync),
+        .wr_o(write_enable),.wr_n_o(_unused_write_n),.rd_o(_unused_read_enable),.sync_o(trace_sync),
         .rdy_i(1'b1),.irq_n_i(!irq),.nmi_n_i(1'b1),.so_n_i(1'b1));
 
     (* ram_style="block" *) reg [7:0] ram [0:8191];
@@ -66,6 +72,9 @@ module cb_enhanced_system #(
     initial $readmemh(ROM_FILE,rom);
     reg [7:0] ram_data, rom_data, result;
     wire bus_write=write_enable && !cpu_reset;
+    assign trace_address=address;
+    assign trace_data=write_data;
+    assign trace_write=bus_write;
     wire select_ram=address[15:13]==3'b000;
     wire select_graphics=address[15:8]==cb_abi_pkg::BASE_PAGE;
     wire select_video=address[15:8]==cb_abi_pkg::VIDEO_PAGE;
@@ -153,7 +162,7 @@ module cb_enhanced_system #(
     wire [4:0] sound_address;
     wire [7:0] sound_data;
     wire [15:0] _unused_underruns_audio, _unused_filtered_left, _unused_filtered_right;
-    cb_io_port io (.cpu_clk(cpu_clk),.cpu_reset(cpu_reset),
+    cb_io_port #(.TIMER_DIVIDE(CPU_HZ/1000)) io (.cpu_clk(cpu_clk),.cpu_reset(cpu_reset),
         .bus_address(address[7:0]),.bus_write_data(write_data),.bus_write(bus_write && select_io),
         .bus_read_data(io_data),.buttons(buttons),.clk(clk),.reset(reset),
         .sound_write(sound_write),.sound_address(sound_address),.sound_data(sound_data),

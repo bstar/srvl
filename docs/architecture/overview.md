@@ -82,9 +82,10 @@ used a gated clock for the CPU; that cannot be built and is gone from this path.
 | `$0000` | 8 KiB | Work RAM |
 | `$4400` | one page | Graphics commands: a 36-byte descriptor, submit, status, counters |
 | `$4500` | one page | Video: swap, palette, plane scroll, tile memory port |
+| `$4600` | one page | Buttons, four sound voices, two millisecond stopwatches |
 | `$8000` | 32 KiB | ROM |
 
-Both register pages are generated from
+The register pages are generated from
 [graphics-abi.json](../../hardware/enhanced/graphics-abi.json) into the assembler
 include and the SystemVerilog package, and the build fails if the checked-in
 copies drift. The [register reference](native-graphics-mmio.md) has the bit
@@ -128,8 +129,10 @@ memory bandwidth the blitter needs, and a plane fetch can never be late.
 5. The pixel domain reads the line buffer, looks up RGB444 in the palette and
    shows each row twice and each pixel twice: 640 × 408, centered in 640 × 480.
 
-A row is fetched while the one before it is on screen, so the fill has two
-output lines to finish: about 4,060 system clock cycles. A memory read takes
+The first two rows are fetched six output lines before the canvas, not at the
+swap, which leaves vertical blanking free for the CPU to change tile memory.
+After that a row is fetched while the one before it is on screen, so the fill
+has two output lines to finish: about 4,060 system clock cycles. A memory read takes
 roughly 6 cycles when the bus is free and 12 when the blitter is also working,
 which puts a row between 1,300 and 2,300 cycles. That figure is an estimate
 from the controller's timing, not a measurement under heavy drawing. If a row
@@ -163,14 +166,14 @@ goes through a low-pass filter to 48 kHz I²S on a third clock. The
 
 ## Not built
 
-- A game loader on the enhanced side. Its only program is a demo ROM compiled
-  into the image.
+- A game loader on the enhanced side. A program is a ROM compiled into the
+  image: the demo, or [Circuit Courier](../milestones/courier-enhanced.md).
 - A controller. The bench top takes button bytes from the serial port.
 - Sampled sound, envelopes or any sound-chip feature beyond four gated voices.
 - Triangles and fixed-point math. See [geometry](../chip-design/geometry.md).
 - Per-line scroll, more than two planes, tile maps larger than 64 × 32.
 - Display priority at the memory arbiter, and any measurement of the scanout
-  deadline under a dense scene.
+  deadline under a dense scene. The one game that runs is a light load.
 - Everything physical: board bring-up, the LCD, power, the PCB and the case.
   The [roadmap](../roadmap.md) orders that work and
   [open decisions](../tradeoffs.md) lists what is waiting on a choice.

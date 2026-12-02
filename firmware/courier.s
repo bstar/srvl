@@ -1,7 +1,30 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
 ; CIRCUIT COURIER: original 65C02 game. All game rules execute on the HDL CPU.
 .setcpu "65C02"
+.ifdef ENHANCED
+.include "courier-enhanced.inc"
+.else
 .include "srvl.inc"
+.endif
+; Three places differ by more than an address. Each expands to the original
+; prototype code when ENHANCED is not defined.
+.ifdef ENHANCED
+.define NOTE(n) (((n)*786+500)/1000)  ; phase step for the 1 MHz, 21-bit voices
+.macro SOUND_OFF
+    stz IO_VOICE0+IO_VOICE_MODE
+.endmacro
+.macro LATCH_TIMER timer              ; a write to LOW holds the count for reading
+    sta timer+IO_TIMER_LOW
+.endmacro
+.else
+.define NOTE(n) (n)
+.macro SOUND_OFF
+    stz TONE_L+3
+    stz TONE_R+3
+.endmacro
+.macro LATCH_TIMER timer
+.endmacro
+.endif
 
 .segment "ZEROPAGE"
 tile_ptr:      .res 2
@@ -76,6 +99,9 @@ random_base:   .res 1
 route_length:  .res 2
 route_dx:      .res 1
 deadline:      .res 2 ; route-dependent qualifying time in milliseconds
+.ifdef ENHANCED
+.include "courier-enhanced-zp.inc"
+.endif
 
 .segment "CODE"
 .export reset, irq_handler, nmi_handler
@@ -109,6 +135,9 @@ deadline:      .res 2 ; route-dependent qualifying time in milliseconds
     sta DIAGNOSTIC
     bra @bus_fault
 @bus_ok:
+.ifdef ENHANCED
+    jsr platform_init
+.endif
     lda #$e1
     sta rng
     lda #$ac
@@ -201,6 +230,9 @@ deadline:      .res 2 ; route-dependent qualifying time in milliseconds
     jsr message
     jsr update_sprites
     jsr report_state
+.ifdef ENHANCED
+    jmp platform_loop
+.endif
     lda #1
     sta VIDEO
     sta IRQ_PENDING
@@ -366,8 +398,7 @@ deadline:      .res 2 ; route-dependent qualifying time in milliseconds
     stz jam_cooldown
     stz score
     stz sound_timer
-    stz TONE_L+3
-    stz TONE_R+3
+    SOUND_OFF
     jsr next_packet
     lda #'0'
     sta TILES+4*40+12
@@ -1237,6 +1268,7 @@ deadline:      .res 2 ; route-dependent qualifying time in milliseconds
 .endproc
 
 .proc check_deadline
+    LATCH_TIMER LEVEL_TIMER
     lda LEVEL_TIMER+1
     sta time_work
     lda LEVEL_TIMER+2
@@ -1435,6 +1467,9 @@ deadline:      .res 2 ; route-dependent qualifying time in milliseconds
 ; Decimal place subtraction is bounded (at most nine per place), no drift.
 .proc draw_clock
     sty hud_offset
+.ifdef ENHANCED
+    sta LEVEL_TIMER+IO_TIMER_LOW,x  ; hold the count; the value written does not matter
+.endif
     lda LEVEL_TIMER+1,x     ; Reading low latches both upper bytes in hardware.
     sta time_work
     lda LEVEL_TIMER+2,x
@@ -1497,6 +1532,16 @@ deadline:      .res 2 ; route-dependent qualifying time in milliseconds
 .endproc
 
 .proc play_sound
+.ifdef ENHANCED
+    lda note_lo,x                    ; one voice, the same level on both sides
+    sta IO_VOICE0+IO_VOICE_STEP_LOW
+    lda note_hi,x
+    sta IO_VOICE0+IO_VOICE_STEP_HIGH
+    lda #$66
+    sta IO_VOICE0+IO_VOICE_VOLUME
+    lda #IO_MODE_GATE
+    sta IO_VOICE0+IO_VOICE_MODE
+.else
     lda note_lo,x
     sta TONE_L
     sta TONE_R
@@ -1509,6 +1554,7 @@ deadline:      .res 2 ; route-dependent qualifying time in milliseconds
     lda #1
     sta TONE_L+3
     sta TONE_R+3
+.endif
     lda #8
     cpx #3
     bcc @duration
@@ -1523,8 +1569,7 @@ deadline:      .res 2 ; route-dependent qualifying time in milliseconds
     beq @done
     dec sound_timer
     bne @done
-    stz TONE_L+3
-    stz TONE_R+3
+    SOUND_OFF
 @done:
     rts
 .endproc
@@ -1552,6 +1597,10 @@ deadline:      .res 2 ; route-dependent qualifying time in milliseconds
 .proc nmi_handler
     rti
 .endproc
+
+.ifdef ENHANCED
+.include "courier-enhanced.s"
+.endif
 
 .segment "RODATA"
 title:        .asciiz "CIRCUIT COURIER"
@@ -1594,8 +1643,8 @@ digit_columns: .byte 8,9,11,12,14,15
 time_units_lo:  .byte <600000,<60000,<10000,<1000,<100,<10
 time_units_mid: .byte >600000,>60000,>10000,>1000,>100,>10
 time_units_hi:  .byte (600000>>16),(60000>>16),0,0,0,0
-note_lo:      .byte <1396,<1759,<2092,<2793,<347
-note_hi:      .byte >1396,>1759,>2092,>2793,>347
+note_lo:      .byte <NOTE(1396),<NOTE(1759),<NOTE(2092),<NOTE(2793),<NOTE(347)
+note_hi:      .byte >NOTE(1396),>NOTE(1759),>NOTE(2092),>NOTE(2793),>NOTE(347)
 ; RGB444, little-endian per entry.
 colors: .word $012,$001,$245,$277,$7ec,$fe9,$f94,$e67
         .word $a7b,$37b,$234,$acd,$467,$ca6,$fbc,$efe

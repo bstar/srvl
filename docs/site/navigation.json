@@ -8,7 +8,8 @@
     "docs/research/evidence/scaled-blitter-2026-11-17.json",
     "docs/research/evidence/graphics-memory-2026-11-17.json",
     "docs/research/evidence/native-graphics-2026-11-17.json",
-    "docs/research/evidence/enhanced-system-2026-12-01.json"
+    "docs/research/evidence/enhanced-system-2026-12-01.json",
+    "docs/research/evidence/courier-enhanced-2026-12-01.json"
   ],
   "historical_evidence": [
     "docs/research/evidence/lynx-tang20k-2026-10-30.json",
@@ -228,6 +229,12 @@
           "label": "Enhanced skeleton",
           "state": "Scoped evidence",
           "summary": "The enhanced top: CPU, blitter, tile planes, native scanout and frame ownership, with fit and clock estimates."
+        },
+        {
+          "source": "docs/milestones/courier-enhanced.md",
+          "label": "Game on the enhanced top",
+          "state": "Scoped evidence",
+          "summary": "Circuit Courier ported to the enhanced machine: what changed, how each frame is checked, and the measured frame load."
         },
         {
           "source": "docs/documentation.md",

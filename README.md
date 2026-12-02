@@ -26,10 +26,11 @@ every result below is simulation, mapping or open-tool routing.
   bench top routes and packs. See the [integration architecture](docs/architecture/tang-prototype.md).
 - **Enhanced console.** A first [enhanced top](docs/milestones/enhanced-skeleton.md)
   runs a CPU-drawn demo with scaled sprites, two scrolling tile planes,
-  buttons and four-voice sound in simulation, and routes on Tang. A game is
-  ahead.
-- **Circuit Courier.** An original 65C02 game running against earlier custom
-  tile/sprite/audio hardware in a desktop simulator; it is the regression baseline.
+  buttons and four-voice sound in simulation, and routes on Tang.
+- **Circuit Courier.** An original 65C02 maze game. It was written against
+  earlier custom tile/sprite/audio hardware in a desktop simulator, which stays
+  as the regression baseline, and it now also
+  [plays on the enhanced top](docs/milestones/courier-enhanced.md) in simulation.
 
 [Project status](docs/project-status.md) holds the current numbers and their
 limits. There is no PCB, handheld, physical result or commercial-game test.

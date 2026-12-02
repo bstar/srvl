@@ -31,7 +31,7 @@ complete enhanced-graphics fit on Tang has been demonstrated.
 
 | Workstream | What exists | What it proves | What comes next |
 | --- | --- | --- | --- |
-| Original enhanced-mode software prototype | Circuit Courier on an HDL 65C02, custom tile/sprite/audio/input hardware, desktop simulator | A real CPU executes the game and controls custom peripherals; software regressions pass | Retain as the regression baseline while developing the larger graphics engines |
+| Original enhanced-mode software prototype | Circuit Courier on an HDL 65C02, custom tile/sprite/audio/input hardware, desktop simulator | A real CPU executes the game and controls custom peripherals; software regressions pass | Retained as the regression baseline. The same game now [runs on the enhanced top](milestones/courier-enhanced.md) in simulation |
 | Original Lynx feasibility audit | Pinned upstream CPU/Suzy/Mikey, adapted memory, diagnostic simulation and a registered core-only routed design | Baseline console fits Tang resources and the core-only timing model passes 64 MHz | Add real clocks, SDRAM, loading, display, input and audio |
 | Tang playable port | UART/CRC loader, cartridge bridge/cache, x32 SDRAM, frame capture, RGB scanout and stereo filter/mailbox/I²S | Serial cold/warm boot, patterned input-dependent video and actual Mikey audio pass; component contention/reset/overflow/deadline checks pass | Complete board pin/clock constraints, verify primitive serialization and timing, then physical acceptance and filter/analog qualification |
 | Complete bench-board top | Original TMDS encoders, reset/activity control, clock/serializer wrappers and all pin assignments | Complete mapping and pin/clock packing checks pass; encoding/control tests pass | Complete timing-model and I/O coverage, then physical output |
@@ -100,9 +100,10 @@ real enhanced top: CPU, block-RAM memory, MMIO blitter, two tile planes, native
 scanout and front/back ownership on the shared memory service, with a button
 port and four-voice sound. Its demo ROM presents whole frames in simulation
 while its button-driven sound is checked at the serial audio pins, and the
-board top routes with open tools at 9,773 of 20,736 logic sites and 29 of 46
-block RAMs, with a 79.69 MHz estimate against 64 MHz. A game, a real
-controller and physical timing remain open; renderer-only
+board top routes with open tools at 10,291 of 20,736 logic sites and 29 of 46
+block RAMs, with an 83.41 MHz estimate against 64 MHz. [Circuit Courier](milestones/courier-enhanced.md)
+plays its whole self-test campaign on that top in simulation. A real
+controller, a loader and physical timing remain open; renderer-only
 budgets and this light demo do not prove a complete 60 fps game.
 
 ## What is settled and what needs a decision
