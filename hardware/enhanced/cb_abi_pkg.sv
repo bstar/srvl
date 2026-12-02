@@ -79,5 +79,22 @@ package cb_abi_pkg;
     localparam integer VIDEO_CONTROL_LATCH_PLANES = 2;
     localparam logic [22:0] SURFACE_BASE = 23'h100000;
     localparam integer SURFACE_BANK_BIT = 18;
+    localparam logic [7:0] IO_PAGE = 8'h46;
+    localparam logic [7:0] IO_REG_BUTTONS = 8'h00;
+    localparam logic [7:0] IO_REG_STATUS = 8'h01;
+    localparam logic [7:0] IO_REG_AUDIO_CONTROL = 8'h02;
+    localparam logic [7:0] IO_REG_VOICE0 = 8'h10;
+    localparam logic [7:0] IO_REG_VOICE1 = 8'h14;
+    localparam logic [7:0] IO_REG_VOICE2 = 8'h18;
+    localparam logic [7:0] IO_REG_VOICE3 = 8'h1c;
+    localparam logic [1:0] IO_VOICE_STEP_LOW = 2'd0;
+    localparam logic [1:0] IO_VOICE_STEP_HIGH = 2'd1;
+    localparam logic [1:0] IO_VOICE_VOLUME = 2'd2;
+    localparam logic [1:0] IO_VOICE_MODE = 2'd3;
+    localparam integer IO_STATUS_AUDIO_STARTED = 0;
+    localparam integer IO_STATUS_AUDIO_UNDERRUN = 1;
+    localparam integer IO_AUDIO_ENABLE = 0;
+    localparam integer IO_MODE_GATE = 0;
+    localparam integer IO_MODE_NOISE = 1;
 endpackage
 /* verilator lint_on UNUSEDPARAM */

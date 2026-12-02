@@ -97,10 +97,12 @@ passes six cold/warm boots and 654 CPU submissions, with CPU-uploaded source dat
 and real completion IRQ handling. The register-driver suite checks another 399
 results. The [enhanced skeleton](milestones/enhanced-skeleton.md) is the first
 real enhanced top: CPU, block-RAM memory, MMIO blitter, two tile planes, native
-scanout and front/back ownership on the shared memory service. Its demo ROM
-presents whole frames in simulation, and the board top routes with open tools at
-8,396 of 20,736 logic sites and 29 of 46 block RAMs, with a 74.67 MHz estimate
-against 64 MHz. Input, audio and physical timing remain open; renderer-only
+scanout and front/back ownership on the shared memory service, with a button
+port and four-voice sound. Its demo ROM presents whole frames in simulation
+while its button-driven sound is checked at the serial audio pins, and the
+board top routes with open tools at 9,773 of 20,736 logic sites and 29 of 46
+block RAMs, with a 79.69 MHz estimate against 64 MHz. A game, a real
+controller and physical timing remain open; renderer-only
 budgets and this light demo do not prove a complete 60 fps game.
 
 ## What is settled and what needs a decision

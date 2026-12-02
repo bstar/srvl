@@ -189,6 +189,7 @@
         blitter-mmio-check = enhanced.mmioCheck;
         native-graphics-check = enhanced.nativeCpuCheck;
         enhanced-system-check = enhancedSystem.systemCheck;
+        sound-check = enhancedSystem.soundCheck;
         enhanced-demo-rom = enhancedSystem.roms;
         enhanced-board-mapping = enhancedSystem.mapping;
         enhanced-board-route = enhancedSystem.route;
@@ -307,6 +308,7 @@
         blitter-mmio = enhanced.mmioCheck;
         native-graphics = enhanced.nativeCpuCheck;
         enhanced-system = enhancedSystem.systemCheck;
+        sound = enhancedSystem.soundCheck;
         enhanced-board = enhancedSystem.routeCheck;
         tang-system-mapping = tang.systemSizing;
         tang-av-mapping = tang.avSizing;

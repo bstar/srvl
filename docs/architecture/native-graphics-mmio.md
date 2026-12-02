@@ -183,6 +183,32 @@ one word.
 Front surface 0 is `$100000` and 1 is `$140000`. Underrun and ownership fault are
 sticky until reset.
 
+## Buttons and sound at $4600
+
+[cb_io_port.sv](../../hardware/enhanced/cb_io_port.sv) and
+[cb_sound.sv](../../hardware/enhanced/cb_sound.sv) take their offsets from the
+same ABI source. Reads have no side effects. Offsets not listed read zero and
+ignore writes.
+
+| Offset | Read | Write |
+| --- | --- | --- |
+| `$00` | Buttons: bit 0 right, 1 left, 2 down, 3 up, 4 A, 5 B, 6 start, 7 select; 1 is pressed | Ignored |
+| `$01` | Bit 0 transmitter has started; bit 1 a stereo frame was missed, sticky | Ignored |
+| `$02` | Bit 0 sound enable | Bit 0 sound enable |
+| `$10 + 4v` | Zero | Voice `v` step, low byte: held, not applied |
+| `$11 + 4v` | Zero | Voice `v` step, high byte: applies both bytes |
+| `$12 + 4v` | Zero | Volume: left in bits 3:0, right in bits 7:4 |
+| `$13 + 4v` | Zero | Bit 0 gate; bit 1 noise in place of square |
+
+There are four voices, `v` = 0 to 3. Pitch is `step × 1,000,000 / 2^21` Hz,
+about 0.477 Hz per count and 31.2 kHz at most. The held low byte is shared, so
+write a voice's low byte and then its high byte before starting another. In
+noise mode the step sets how often the shift register advances. With sound
+disabled the mix is zero and the filter is cleared; voices keep their settings.
+
+Buttons are sampled every CPU cycle with no debounce and no frame latch. Read
+the register once per frame and work from the copy.
+
 ## Independent acceptance
 
 The strict-warning [register-driver test](../../sim/blitter-mmio.cpp) checks

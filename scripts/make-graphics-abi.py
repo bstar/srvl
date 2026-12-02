@@ -41,6 +41,15 @@ asm += [f"VID_CONTROL_{name} = ${1 << number(bit):02x}" for name, bit in video["
 asm += [f"VID_SURFACE{index} = ${value:06x}" for index, value in enumerate(surfaces)]
 tile_memory = {name: number(value) for name, value in video["tile_memory"].items()}
 asm += [f"VID_TILE_{name} = ${value:04x}" for name, value in tile_memory.items()]
+io = abi["io"]
+io_base = number(io["base"])
+asm += [f"IO_BASE = ${io_base:04x}"]
+asm += [f"IO_{name} = ${io_base + number(offset):04x}" for name, offset in io["registers"].items()]
+asm += [f"IO_VOICE_{name} = {number(value)}" for name, value in io["voice_fields"].items()]
+asm += [f"IO_STATUS_{name} = ${1 << number(bit):02x}" for name, bit in io["status_bits"].items()]
+asm += [f"IO_AUDIO_{name} = ${1 << number(bit):02x}" for name, bit in io["audio_control_bits"].items()]
+asm += [f"IO_MODE_{name} = ${1 << number(bit):02x}" for name, bit in io["mode_bits"].items()]
+asm += [f"BUTTON_{name} = ${1 << number(bit):02x}" for name, bit in io["buttons"].items()]
 (destination / "graphics-abi.inc").write_text("\n".join(asm) + "\n")
 
 sv = [f"// {notice}",
@@ -61,6 +70,12 @@ sv += [f"    localparam integer VIDEO_STATUS_{name} = {number(bit)};" for name, 
 sv += [f"    localparam integer VIDEO_CONTROL_{name} = {number(bit)};" for name, bit in video["control_bits"].items()]
 sv += [f"    localparam logic [22:0] SURFACE_BASE = 23'h{surfaces[0]:06x};",
        f"    localparam integer SURFACE_BANK_BIT = {bank_bit};"]
+sv += [f"    localparam logic [7:0] IO_PAGE = 8'h{io_base >> 8:02x};"]
+sv += [f"    localparam logic [7:0] IO_REG_{name} = 8'h{number(offset):02x};" for name, offset in io["registers"].items()]
+sv += [f"    localparam logic [1:0] IO_VOICE_{name} = 2'd{number(value)};" for name, value in io["voice_fields"].items()]
+sv += [f"    localparam integer IO_STATUS_{name} = {number(bit)};" for name, bit in io["status_bits"].items()]
+sv += [f"    localparam integer IO_AUDIO_{name} = {number(bit)};" for name, bit in io["audio_control_bits"].items()]
+sv += [f"    localparam integer IO_MODE_{name} = {number(bit)};" for name, bit in io["mode_bits"].items()]
 sv.append("endpackage")
 sv.append("/* verilator lint_on UNUSEDPARAM */")
 (destination / "cb_abi_pkg.sv").write_text("\n".join(sv) + "\n")
@@ -75,3 +90,8 @@ if (video_base & 0xff or video_base == base or len(surfaces) != 2 or bank_step !
 # cb_tile_planes decodes these word addresses directly.
 if tile_memory != {"PATTERNS": 0x0000, "MAP0": 0x1000, "MAP1": 0x1800}:
     raise SystemExit("Tile memory layout differs from the one cb_tile_planes decodes")
+# cb_sound decodes voices as 4-byte groups from offset 0x10.
+voices = [number(io["registers"][f"VOICE{index}"]) for index in range(4)]
+if (io_base & 0xff or io_base in (base, video_base) or voices != [0x10, 0x14, 0x18, 0x1c]
+        or [number(v) for v in io["voice_fields"].values()] != [0, 1, 2, 3] or number(io["registers"]["AUDIO_CONTROL"]) >= 0x10):
+    raise SystemExit("I/O registers need their own page with four 4-byte voices at offset 0x10")

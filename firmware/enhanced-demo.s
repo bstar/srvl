@@ -2,6 +2,8 @@
 ; tile patterns and two tile maps, uploads one sprite, then each frame clears
 ; the back surface, draws four scaled sprites into it, scrolls both planes and
 ; hands the frame to scanout. Nothing is rendered by a host.
+; Each frame it also reads the buttons and sets three voices from them:
+; RIGHT/LEFT pick the left tone's pitch, A gates a right tone, B gates noise.
 ; Assemble with -D BAD_OWNER=1 for the negative ownership test, which draws
 ; into the displayed surface from the fourth frame on.
 .setcpu "65C02"
@@ -17,6 +19,7 @@ sprite: .res 1
 back_bank: .res 1
 enabled: .res 1
 scratch: .res 1
+buttons: .res 1
 
 .segment "CODE"
 reset:
@@ -29,6 +32,8 @@ reset:
     lda #$10
     sta DIAGNOSTIC
     stz VID_CONTROL
+    lda #IO_AUDIO_ENABLE
+    sta IO_AUDIO_CONTROL
     stz VID_PALETTE_INDEX
     ldy #0
 load_palette:                         ; entry = base[index & 15] ^ ($111 * bank)
@@ -220,6 +225,7 @@ wait_swap:
     lda VID_STATUS
     and #(VID_STATUS_UNDERRUN | VID_STATUS_OWNERSHIP_FAULT)
     bne fail
+    jsr sound
     inc frame
     lda frame
     and #$7f
@@ -259,6 +265,46 @@ fail:
     sta DIAGNOSTIC
 :
     bra :-
+sound:
+    lda IO_BUTTONS
+    sta buttons
+    and #(BUTTON_RIGHT | BUTTON_LEFT)
+    asl
+    tax
+    lda notes,x
+    sta IO_VOICE0+IO_VOICE_STEP_LOW
+    lda notes+1,x
+    sta IO_VOICE0+IO_VOICE_STEP_HIGH
+    lda #$0f                          ; left only, full volume
+    sta IO_VOICE0+IO_VOICE_VOLUME
+    lda #IO_MODE_GATE
+    sta IO_VOICE0+IO_VOICE_MODE
+    stz IO_VOICE1+IO_VOICE_STEP_LOW
+    lda #$0a
+    sta IO_VOICE1+IO_VOICE_STEP_HIGH
+    lda #$a0                          ; right only
+    sta IO_VOICE1+IO_VOICE_VOLUME
+    lda buttons
+    and #BUTTON_A
+    beq :+
+    lda #IO_MODE_GATE
+:
+    sta IO_VOICE1+IO_VOICE_MODE
+    stz IO_VOICE2+IO_VOICE_STEP_LOW
+    lda #$40
+    sta IO_VOICE2+IO_VOICE_STEP_HIGH
+    lda #$33                          ; quiet, both sides
+    sta IO_VOICE2+IO_VOICE_VOLUME
+    lda buttons
+    and #BUTTON_B
+    beq :+
+    lda #(IO_MODE_GATE | IO_MODE_NOISE)
+:
+    sta IO_VOICE2+IO_VOICE_MODE
+    lda IO_STATUS
+    and #IO_STATUS_AUDIO_UNDERRUN
+    bne fail
+    rts
 
 .segment "RODATA"
 ; flags, fill index, palette/band, tag, source24, destination24, source W/H,
@@ -273,6 +319,7 @@ fail:
 clear_template:  descriptor $01,0,0,1,1,1,320,204     ; uncovered, so the planes show through
 sprite_template: descriptor $40,0,SPRITE_SOURCE,8,8,8,16,16
 sprite_x: .byte 0,61,122,183
+notes: .word $0800,$1000,$0c00,$2000
 sprite_y: .byte 8,54,100,146
 palette:                              ; low byte G,B then high nibble R
     .word $000,$113,$f00,$0f0,$00f,$ff0,$f0f,$0ff

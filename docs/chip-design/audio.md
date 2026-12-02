@@ -1,9 +1,12 @@
 # Stereo audio and output logic
 
-Reviewed: **2026-11-17**. Status: **component and real-console software checks
-pass**. Mikey generates the sound; original project logic filters its signed
-PCM, transfers coherent stereo pairs and serializes them. Analog quality and
-complete board timing remain open.
+Reviewed: **2026-12-01**. Status: **component and real-console software checks
+pass**. In the legacy image Mikey generates the sound; in the enhanced image a
+small project generator does. Either way original project logic filters the
+signed PCM, transfers coherent stereo pairs and serializes them. Analog quality
+and complete board timing remain open. The diagram and most of this page
+describe the legacy source; the [last section](#the-enhanced-sound-generator)
+covers the other one.
 
 {{chip-diagram:audio}}
 
@@ -86,6 +89,38 @@ to its coherent snapshot, then checks distinct 2/2.5 kHz tones, button-controlle
 volume, stop silence and cold/warm reload while exact-2× video also runs.
 The [audio acceptance record](../milestones/tang-audio.md) contains commands,
 evidence, a playable capture and resource results.
+
+## The enhanced sound generator
+
+The enhanced image has no Mikey. [cb_sound.sv](../../hardware/enhanced/cb_sound.sv)
+takes its place in front of the same filter: four voices on the system clock,
+each a 21-bit phase accumulator stepped once per microsecond.
+
+```text
+phase_next = (phase + step) mod 2^21          once per 64 system clocks
+square     = top bit of phase
+noise      = bit 0 of a 15-bit register, x^15 + x^14 + 1,
+             shifted when the top bit of phase rises
+sample     = gate ? (bit ? +level : -level) : 0,   level = volume × 512
+```
+
+Left and right have separate 4-bit volumes per voice, so a voice can sit
+anywhere between the two sides. Four voices at full volume reach ±30,720 and
+the 16-bit sum cannot overflow. The [register list](../architecture/native-graphics-mmio.md#buttons-and-sound-at-4600)
+is with the other enhanced registers.
+
+This is about what the earlier software prototype had, with two more voices,
+noise and panning. There are no envelopes, no sweep and no sample playback;
+those wait for a game that needs them. A square wave into the provisional
+filter is also not a considered sound: at 10 kHz the filter is already 12 dB
+down, which dulls the upper harmonics.
+
+The [component test](../../sim/sound.cpp) compares every output with a model
+written from the description above, under random register writes, and checks
+the whole noise sequence. The [system test](../../sim/enhanced-system.cpp)
+then has the demo ROM set voices from the buttons and checks pitch and level
+at the generator and again in the pairs decoded from the I²S pins. Results are
+in the [enhanced top record](../milestones/enhanced-skeleton.md).
 
 ## Physical choices still ahead
 

@@ -39,5 +39,15 @@
     "control_bits": { "ENABLE": 0, "SWAP": 1, "LATCH_PLANES": 2 },
     "tile_memory": { "PATTERNS": "0x0000", "MAP0": "0x1000", "MAP1": "0x1800" },
     "surfaces": ["0x100000", "0x140000"]
+  },
+  "io": {
+    "description": "Buttons and four-voice sound. Voice registers are write-only; each voice is STEP_LOW, STEP_HIGH, VOLUME (left in the low nibble, right in the high) and MODE. STEP_HIGH commits the step.",
+    "base": "0x4600",
+    "registers": { "BUTTONS": "0x00", "STATUS": "0x01", "AUDIO_CONTROL": "0x02", "VOICE0": "0x10", "VOICE1": "0x14", "VOICE2": "0x18", "VOICE3": "0x1c" },
+    "voice_fields": { "STEP_LOW": 0, "STEP_HIGH": 1, "VOLUME": 2, "MODE": 3 },
+    "status_bits": { "AUDIO_STARTED": 0, "AUDIO_UNDERRUN": 1 },
+    "audio_control_bits": { "ENABLE": 0 },
+    "mode_bits": { "GATE": 0, "NOISE": 1 },
+    "buttons": { "RIGHT": 0, "LEFT": 1, "DOWN": 2, "UP": 3, "A": 4, "B": 5, "START": 6, "SELECT": 7 }
   }
 }

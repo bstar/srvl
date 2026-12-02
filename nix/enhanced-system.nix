@@ -18,11 +18,17 @@ let
       ../hardware/enhanced
       ../hardware/memory
       ../hardware/display
+      ../hardware/audio
+      ../hardware/tang/lynx_uart.sv
       ../hardware/boards/tang_nano20k
       ../firmware/enhanced-demo.s
       ../firmware/graphics-abi.inc
       ../firmware/rom.cfg
       ../sim/enhanced-system.cpp
+      ../sim/sound.cpp
+      ../sim/serial-pad.cpp
+      ../sim/audio-model.hpp
+      ../sim/i2s-decoder.hpp
       ../sim/scaled-blitter-model.hpp
       ../sim/sdram-model.hpp
       ../scripts/normalize-gowin-luts.py
@@ -70,7 +76,7 @@ let
         printf '`verilator_config\nlint_off -file "%s"\n' ${cpuHdl}/cpu.v > upstream.vlt
         verilator --cc --exe --build -j 4 -Wall -Wno-DECLFILENAME -Wno-PROCASSINIT \
           --top-module cb_enhanced_system --prefix Venhanced_system --Mdir obj -CFLAGS '-O2 -std=c++17' \
-          upstream.vlt ${cpuHdl}/cpu.v ${source}/hardware/enhanced/*.sv ${source}/hardware/memory/*.sv \
+          upstream.vlt ${cpuHdl}/cpu.v ${source}/hardware/enhanced/*.sv ${source}/hardware/memory/*.sv ${source}/hardware/audio/*.sv \
           ${source}/hardware/boards/tang_nano20k/cb_reset_sync.sv \
           ${source}/hardware/enhanced/system/cb_enhanced_system.sv ${source}/sim/enhanced-system.cpp \
           > compile.log 2>&1 || { tail -100 compile.log; exit 1; }
@@ -93,6 +99,33 @@ let
         ln -s ${cpuHdl} "$out/cpu-source"
         verilator --version > "$out/tool-version.txt"
       '';
+  # Component checks for the sound generator and the bench serial pad.
+  soundCheck =
+    runCommand "srvl-sound-check"
+      {
+        nativeBuildInputs = [
+          verilator
+          stdenv.cc
+          gnumake
+          python3
+        ];
+      }
+      ''
+        verilator --cc --exe --build -j 4 -Wall -Wno-DECLFILENAME --top-module cb_sound --prefix Vsound --Mdir sound \
+          -CFLAGS '-O2 -std=c++17' ${source}/hardware/enhanced/cb_abi_pkg.sv ${source}/hardware/enhanced/cb_sound.sv \
+          ${source}/sim/sound.cpp > compile.log 2>&1 || { tail -100 compile.log; exit 1; }
+        verilator --cc --exe --build -j 4 -Wall -Wno-DECLFILENAME -Wno-PROCASSINIT --top-module cb_serial_pad --prefix Vserial_pad --Mdir pad \
+          -CFLAGS '-O2 -std=c++17' ${source}/hardware/tang/lynx_uart.sv ${source}/hardware/enhanced/system/cb_serial_pad.sv \
+          ${source}/sim/serial-pad.cpp >> compile.log 2>&1 || { tail -100 compile.log; exit 1; }
+        ./sound/Vsound evidence.json > test.log 2>&1 || { cat test.log; exit 1; }
+        ./pad/Vserial_pad >> test.log 2>&1 || { cat test.log; exit 1; }
+        cat test.log
+        test "$(grep -c '^PASS' test.log)" = 2
+        mkdir "$out"
+        cp compile.log test.log evidence.json "$out/"
+        ln -s ${source} "$out/source"
+        verilator --version > "$out/tool-version.txt"
+      '';
   mapping =
     runCommand "srvl-enhanced-board-mapping"
       {
@@ -103,7 +136,7 @@ let
       }
       ''
         cp ${roms}/enhanced-demo.hex enhanced-demo.hex
-        yosys -Q -T -p 'read_verilog ${cpuHdl}/cpu.v; read_verilog -sv ${source}/hardware/enhanced/*.sv ${source}/hardware/enhanced/system/*.sv ${source}/hardware/memory/*.sv ${source}/hardware/display/*.sv ${source}/hardware/boards/tang_nano20k/*.sv; synth_gowin -family gw2a -top cb_enhanced_tang_board -json raw-board.json; stat' \
+        yosys -Q -T -p 'read_verilog ${cpuHdl}/cpu.v; read_verilog -sv ${source}/hardware/enhanced/*.sv ${source}/hardware/enhanced/system/*.sv ${source}/hardware/memory/*.sv ${source}/hardware/display/*.sv ${source}/hardware/audio/*.sv ${source}/hardware/tang/lynx_uart.sv ${source}/hardware/boards/tang_nano20k/*.sv; synth_gowin -family gw2a -top cb_enhanced_tang_board -json raw-board.json; stat' \
           > synthesis.log 2>&1 || { tail -100 synthesis.log; exit 1; }
         python ${source}/scripts/normalize-gowin-luts.py raw-board.json board.json lut-normalization.json cb_enhanced_tang_board
         python - <<'PY'
@@ -118,19 +151,20 @@ let
         assert not any('MULT' in t for t in cells), 'Unexpected DSP'
         for primitive,count in [('rPLL',2),('CLKDIV',2),('OSER10',4),('TLVDS_OBUF',4)]:
             assert cells[primitive]==count, f'{primitive}: expected {count}, got {cells[primitive]}'
-        # Every clock pin must be driven by a clock primitive or a pad, never by logic.
+        # Every clock pin must be driven by a clock primitive, or by the input
+        # buffer of the audio reference pad; never by logic.
         driver={}
         for cell in top['cells'].values():
             for port,bits in cell['connections'].items():
                 if cell['port_directions'].get(port)=='output':
-                    for bit in bits: driver[bit]=cell['type']
+                    for bit in bits: driver[bit]='audio pad' if cell['type']=='IBUF' and cell['connections']['I']==top['ports']['audio_ref']['bits'] else cell['type']
         clock_pins=0
         for name,cell in top['cells'].items():
             for port in ['CLK','CLKA','CLKB','PCLK','FCLK']:
                 for bit in cell['connections'].get(port,[]):
                     clock_pins+=1
-                    assert driver.get(bit) in ['rPLL','CLKDIV'], f'{name}.{port} is clocked by {driver.get(bit)}'
-        result={'scope':'enhanced skeleton bench top: R65C02, block-RAM memory and demo ROM, MMIO blitter, video control, tile planes, native scanout, shared SDRAM service, clock/reset, serializer primitives and I/O; mapped only',
+                    assert driver.get(bit) in ['rPLL','CLKDIV','audio pad'], f'{name}.{port} is clocked by {driver.get(bit)}'
+        result={'scope':'enhanced skeleton bench top: R65C02, block-RAM memory and demo ROM, MMIO blitter, video control, tile planes, native scanout, buttons over a serial pad, four-voice sound with filter and I2S, shared SDRAM service, clock/reset, serializer primitives and I/O; mapped only',
                 'mapped_cells':dict(cells),'block_rams':brams,'registers':registers,
                 'falling_edge_registers':sum(n for t,n in cells.items() if t.startswith('DFFN')),
                 'lut1_to_lut4_cells':sum(cells[f'LUT{i}'] for i in range(1,5)),
@@ -179,13 +213,13 @@ let
     clocks={}
     for name,mhz,verdict,target in re.findall(r"Max frequency for clock\s+'([^']+)': ([0-9.]+) MHz \((PASS|FAIL) at ([0-9.]+) MHz\)",log):
         clocks[name]={'estimated_mhz':float(mhz),'target_mhz':float(target),'passed':verdict=='PASS'}
-    assert set(clocks)=={'memory_clk','clocks.sys_clk','clocks.pixel_clk'}, clocks
+    assert set(clocks)=={'memory_clk','clocks.sys_clk','clocks.pixel_clk','control.audio_clk'}, clocks
     assert all(c['passed'] for c in clocks.values()), clocks
     used={}
     for name,count,total in re.findall(r"Info:\s+(\w+):\s+(\d+)/\s*(\d+)",log.split('Device utilisation:')[-1]):
         if int(count): used[name]={'used':int(count),'available':int(total)}
     assert used['LUT4']['used']<used['LUT4']['available'] and used['BSRAM']['used']<=used['BSRAM']['available']
-    result={'scope':'enhanced skeleton bench top placed and routed with open tools; frequency estimates for three clock nets only, no serializer/DSP/I/O timing model, no cross-domain analysis and no physical test',
+    result={'scope':'enhanced skeleton bench top placed and routed with open tools; frequency estimates for four clock nets only, no serializer/DSP/I/O timing model, no cross-domain analysis and no physical test',
             'mapping':json.loads((mapping/'evidence.json').read_text()),'placed_resources':used,'clocks':clocks,
             'seed':1,'board_timing_signoff':False,'physical_testing':False,'passed':True}
     out.write_text(json.dumps(result,indent=2)+'\n')
@@ -201,6 +235,7 @@ in
     roms
     route
     routeCheck
+    soundCheck
     systemCheck
     ;
 }

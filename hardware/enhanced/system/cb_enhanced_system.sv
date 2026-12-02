@@ -1,7 +1,10 @@
 // Enhanced console skeleton: R65C02, block-RAM work RAM and ROM, the graphics
-// MMIO/blitter, native video control, two block-RAM tile planes and scanout.
+// MMIO/blitter, native video control, two block-RAM tile planes, scanout,
+// buttons and four-voice sound through the shared filter and I2S transmitter.
 // The blitter, CPU byte port and scanout share one SDRAM service.
-// No audio, input or loader yet.
+// No loader yet: the program is the ROM image.
+// audio_clk is the 12.288 MHz serial-audio reference; audio_reset must assert
+// with reset. buttons are asynchronous levels.
 //
 // Clocks: clk is the 64 MHz graphics/SDRAM clock, memory_clk a real slower
 // clock (not a gated one) and video_clk the 25.2 MHz pixel clock. The three
@@ -27,6 +30,15 @@ module cb_enhanced_system #(
     output wire video_frame_valid,
     output wire [7:0] diagnostic,
     output wire initialized, protocol_fault, ownership_fault, underrun, display_bank,
+    input wire [7:0] buttons,
+    input wire audio_clk, audio_reset,
+    output wire audio_bclk, audio_ws, audio_sd, audio_frame_strobe, audio_frame_valid,
+    // System-domain copies of the transmitter state, and the unfiltered mix.
+    output wire audio_enable,
+    output reg audio_ready, audio_underrun,
+    output wire signed [15:0] audio_left, audio_right,
+    output wire audio_snapshot_valid,
+    output wire [15:0] audio_snapshot_left, audio_snapshot_right,
     output wire [10:0] sdram_a,
     output wire [1:0] sdram_ba,
     output wire [3:0] sdram_dqm,
@@ -41,7 +53,7 @@ module cb_enhanced_system #(
     cb_reset_sync cpu_reset_sync (.clk(cpu_clk),.async_reset(reset),.reset(cpu_reset));
 
     wire [15:0] address;
-    wire [7:0] write_data, graphics_data, video_data;
+    wire [7:0] write_data, graphics_data, video_data, io_data;
     wire write_enable, irq;
     wire _unused_write_n, _unused_read_enable, _unused_sync;
     reg [7:0] read_data;
@@ -57,6 +69,7 @@ module cb_enhanced_system #(
     wire select_ram=address[15:13]==3'b000;
     wire select_graphics=address[15:8]==cb_abi_pkg::BASE_PAGE;
     wire select_video=address[15:8]==cb_abi_pkg::VIDEO_PAGE;
+    wire select_io=address[15:8]==cb_abi_pkg::IO_PAGE;
     always @(posedge memory_clk) begin
         if(bus_write && select_ram) ram[address[12:0]]<=write_data;
         ram_data<=ram[address[12:0]];
@@ -71,6 +84,7 @@ module cb_enhanced_system #(
         else if(select_ram) read_data=ram_data;
         else if(select_graphics) read_data=graphics_data;
         else if(select_video) read_data=video_data;
+        else if(select_io) read_data=io_data;
         else read_data=0;
     end
     assign diagnostic=result;
@@ -132,6 +146,34 @@ module cb_enhanced_system #(
         .video_rgb(video_rgb),.video_de(video_de),.video_hsync(video_hsync),.video_vsync(video_vsync),
         .video_x(video_x),.video_y(video_y),.video_frame_valid(video_frame_valid),
         .underrun(underrun),.underrun_count(_unused_underruns),.protocol_fault(scan_fault));
+
+    // Sound: registers cross from the CPU clock, the generator, filter and
+    // sample hand-off run on the system clock, the transmitter on audio_clk.
+    wire sound_write, transmitter_started, transmitter_underrun;
+    wire [4:0] sound_address;
+    wire [7:0] sound_data;
+    wire [15:0] _unused_underruns_audio, _unused_filtered_left, _unused_filtered_right;
+    cb_io_port io (.cpu_clk(cpu_clk),.cpu_reset(cpu_reset),
+        .bus_address(address[7:0]),.bus_write_data(write_data),.bus_write(bus_write && select_io),
+        .bus_read_data(io_data),.buttons(buttons),.clk(clk),.reset(reset),
+        .sound_write(sound_write),.sound_address(sound_address),.sound_data(sound_data),
+        .audio_ready(audio_ready),.audio_underrun(audio_underrun));
+    cb_sound sound (.clk(clk),.reset(reset),.write(sound_write),.write_address(sound_address),.write_data(sound_data),
+        .enable(audio_enable),.left(audio_left),.right(audio_right));
+    lynx_audio_output audio (.clk(clk),.reset(reset),.enable(audio_enable),
+        .input_left(audio_left),.input_right(audio_right),.audio_clk(audio_clk),.audio_reset(audio_reset),
+        .bclk(audio_bclk),.ws(audio_ws),.sd(audio_sd),.started(transmitter_started),.underrun(transmitter_underrun),
+        .underrun_count(_unused_underruns_audio),.frame_strobe(audio_frame_strobe),.frame_valid(audio_frame_valid),
+        .snapshot_valid(audio_snapshot_valid),.snapshot_left(audio_snapshot_left),.snapshot_right(audio_snapshot_right),
+        .filtered_left(_unused_filtered_left),.filtered_right(_unused_filtered_right));
+    (* ASYNC_REG="TRUE" *) reg started_meta, underrun_meta;
+    always @(posedge clk) begin
+        if(reset) begin started_meta<=0; audio_ready<=0; underrun_meta<=0; audio_underrun<=0; end
+        else begin
+            started_meta<=transmitter_started; audio_ready<=started_meta;
+            underrun_meta<=transmitter_underrun; audio_underrun<=underrun_meta;
+        end
+    end
 
     wire controller_valid, controller_ready, controller_write, controller_response;
     wire [22:0] controller_address;

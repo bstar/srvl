@@ -1,12 +1,12 @@
 // Tang Nano 20K bench top for the enhanced console skeleton. It reuses the
-// legacy board's clock wrapper, reset synchronizer, DVI transmitter and pin
-// manifest. The CPU/memory clock is a real divided clock, not a gated one.
+// legacy board's clock wrapper, reset and amplifier control, DVI transmitter
+// and pin manifest. Buttons arrive as bytes on the serial line. The CPU/memory clock is a real divided clock, not a gated one.
 // Untested on hardware: clock-divider phase, SDRAM I/O timing and the
 // serializer remain as unqualified here as they are for the legacy board.
 module cb_enhanced_tang_board #(
     parameter ROM_FILE="enhanced-demo.hex"
 ) (
-    input wire sys_ref, video_ref, reset_button,
+    input wire sys_ref, video_ref, audio_ref, reset_button, uart_rx,
     output wire [5:0] led_n,
     output wire sdram_clk, sdram_cke, sdram_cs_n, sdram_ras_n, sdram_cas_n, sdram_we_n,
     output wire [10:0] sdram_a,
@@ -14,7 +14,8 @@ module cb_enhanced_tang_board #(
     output wire [3:0] sdram_dqm,
     inout wire [31:0] sdram_dq,
     output wire tmds_clock_p, tmds_clock_n,
-    output wire [2:0] tmds_data_p, tmds_data_n
+    output wire [2:0] tmds_data_p, tmds_data_n,
+    output wire audio_bclk, audio_ws, audio_sd, amplifier_enable
 );
     wire sys_clk, pixel_clk, serial_clk, memory_clk, sys_locked, video_locked;
     gowin_board_clocks clocks (.sys_ref(sys_ref),.video_ref(video_ref),.reset_button(reset_button),
@@ -23,10 +24,16 @@ module cb_enhanced_tang_board #(
     // 64 MHz / 8 = 8 MHz CPU and local-memory clock.
     CLKDIV #(.DIV_MODE("8"),.GSREN("false")) cpu_divider (
         .HCLKIN(sys_clk),.RESETN(sys_locked && !reset_button),.CALIB(1'b1),.CLKOUT(memory_clk));
-    wire async_reset=reset_button || !sys_locked || !video_locked;
-    wire sys_reset, pixel_reset;
-    cb_reset_sync reset_sys (.clk(sys_clk),.async_reset(async_reset),.reset(sys_reset));
-    cb_reset_sync reset_pixel (.clk(pixel_clk),.async_reset(async_reset),.reset(pixel_reset));
+    wire sys_reset, pixel_reset, audio_reset, async_reset, audio_alive;
+    wire audio_enable, audio_ready, audio_underrun, audio_frame_strobe;
+    cb_board_control control (.sys_clk(sys_clk),.pixel_clk(pixel_clk),.audio_clk(audio_ref),
+        .reset_button(reset_button),.sys_locked(sys_locked),.video_locked(video_locked),
+        .running(audio_enable),.audio_ready(audio_ready),.audio_underrun(audio_underrun),.audio_frame_strobe(audio_frame_strobe),
+        .sys_reset(sys_reset),.pixel_reset(pixel_reset),.audio_reset(audio_reset),.async_reset(async_reset),
+        .audio_alive(audio_alive),.amplifier_enable(amplifier_enable));
+    wire [7:0] buttons;
+    wire pad_seen, pad_error;
+    cb_serial_pad pad (.clk(sys_clk),.reset(sys_reset),.rx(uart_rx),.buttons(buttons),.seen(pad_seen),.error(pad_error));
 
     wire [31:0] dq_out;
     wire dq_oe, video_de, hsync, vsync;
@@ -34,7 +41,8 @@ module cb_enhanced_tang_board #(
     wire [7:0] diagnostic;
     wire initialized, protocol_fault, ownership_fault, underrun, display_bank;
     wire [9:0] unused_video_x, unused_video_y;
-    wire unused_frame_valid;
+    wire unused_frame_valid, unused_snapshot_valid, unused_audio_frame_valid;
+    wire [15:0] unused_audio_left, unused_audio_right, unused_snapshot_left, unused_snapshot_right;
     assign sdram_dq=dq_oe ? dq_out:32'bz;
     cb_enhanced_system #(.ROM_FILE(ROM_FILE)) system (
         .clk(sys_clk),.reset(sys_reset),.memory_clk(memory_clk),
@@ -43,6 +51,11 @@ module cb_enhanced_tang_board #(
         .video_x(unused_video_x),.video_y(unused_video_y),.video_frame_valid(unused_frame_valid),
         .diagnostic(diagnostic),.initialized(initialized),.protocol_fault(protocol_fault),
         .ownership_fault(ownership_fault),.underrun(underrun),.display_bank(display_bank),
+        .buttons(buttons),.audio_clk(audio_ref),.audio_reset(audio_reset),
+        .audio_bclk(audio_bclk),.audio_ws(audio_ws),.audio_sd(audio_sd),.audio_frame_strobe(audio_frame_strobe),.audio_frame_valid(unused_audio_frame_valid),
+        .audio_enable(audio_enable),.audio_ready(audio_ready),.audio_underrun(audio_underrun),
+        .audio_left(unused_audio_left),.audio_right(unused_audio_right),.audio_snapshot_valid(unused_snapshot_valid),
+        .audio_snapshot_left(unused_snapshot_left),.audio_snapshot_right(unused_snapshot_right),
         .sdram_a(sdram_a),.sdram_ba(sdram_ba),.sdram_dqm(sdram_dqm),.sdram_cke(sdram_cke),.sdram_cs_n(sdram_cs_n),
         .sdram_ras_n(sdram_ras_n),.sdram_cas_n(sdram_cas_n),.sdram_we_n(sdram_we_n),
         .dq_in(sdram_dq),.dq_out(dq_out),.dq_oe(dq_oe));
@@ -51,9 +64,10 @@ module cb_enhanced_tang_board #(
         .clock_p(tmds_clock_p),.clock_n(tmds_clock_n),.data_p(tmds_data_p),.data_n(tmds_data_n));
     reg [25:0] heartbeat;
     always @(posedge sys_clk) if(sys_reset) heartbeat<=0; else heartbeat<=heartbeat+1'b1;
-    // LEDs: heartbeat, SDRAM ready, displayed surface, frame counter bit,
-    // CPU-reported failure, hardware fault.
-    wire fault=protocol_fault || ownership_fault || underrun;
+    // LEDs: heartbeat, SDRAM ready, a button byte has arrived, frame counter
+    // bit, CPU-reported failure, hardware fault.
+    wire fault=protocol_fault || ownership_fault || underrun || pad_error || audio_underrun || (audio_ready && !audio_alive);
+    wire _unused_board=display_bank ^ async_reset;
     wire _unused_diagnostic=^diagnostic[4:0];
-    assign led_n=~{heartbeat[25],initialized,display_bank,diagnostic[5],diagnostic==8'he0,fault};
+    assign led_n=~{heartbeat[25],initialized,pad_seen,diagnostic[5],diagnostic==8'he0,fault};
 endmodule

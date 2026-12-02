@@ -42,6 +42,8 @@ memory plan; neither is being pursued now.
    │                     │        │ tile planes (block RAM)      │      │                    │
    │                     │ $4500  │   two scrolling 8x8 maps     │      │                    │
    │                     ├───────►│          │                   │      │                    │
+   │ buttons ──► $4600   │ $4600  │ four-voice sound ──► filter ─┼──► I2S, 12.288 MHz        │
+   │                     ├───────►│          │                   │      │                    │
    └─────────────────────┘        │          ▼                   │      │                    │
                                   │ scanout line fill            │ line │ palette, 2x repeat │
                                   │   surface row + planes ──────┼─────►│ 640x480 timing     ├──► TMDS
@@ -56,13 +58,16 @@ memory plan; neither is being pursued now.
 
 | Domain | Rate | What runs in it |
 | --- | --- | --- |
-| System | 64 MHz | SDRAM controller, arbiter, blitter, tile-plane fetch, scanout line fill |
+| System | 64 MHz | SDRAM controller, arbiter, blitter, tile-plane fetch, scanout line fill, sound generator and filter |
 | CPU | 8 MHz, divided from the system clock | CPU, its RAM and ROM, register files, palette and tile memory write ports |
 | Pixel | 25.2 MHz, with a 5× serializer clock | Video timing, line-buffer read, palette lookup, TMDS |
+| Audio | 12.288 MHz reference | I²S transmitter |
 
-The three are treated as unrelated. Single bits cross through two flops as
+The four are treated as unrelated. Single bits cross through two flops as
 toggles; anything wider is held still by its sender until the toggle has been
-acknowledged. There are no asynchronous FIFOs on the enhanced side.
+acknowledged. The one exception is a sound register write, which is held but
+not acknowledged; the [milestone record](../milestones/enhanced-skeleton.md#buttons-and-sound)
+says why that is enough here. There are no asynchronous FIFOs on the enhanced side.
 
 Block RAM on this part has rising-edge clocks only, so the CPU's memories use
 the rising edge of the 8 MHz clock and the CPU's own registers the falling edge
@@ -158,8 +163,10 @@ goes through a low-pass filter to 48 kHz I²S on a third clock. The
 
 ## Not built
 
-- Input, audio and a game loader on the enhanced side. Its only program is a
-  demo ROM compiled into the image.
+- A game loader on the enhanced side. Its only program is a demo ROM compiled
+  into the image.
+- A controller. The bench top takes button bytes from the serial port.
+- Sampled sound, envelopes or any sound-chip feature beyond four gated voices.
 - Triangles and fixed-point math. See [geometry](../chip-design/geometry.md).
 - Per-line scroll, more than two planes, tile maps larger than 64 × 32.
 - Display priority at the memory arbiter, and any measurement of the scanout

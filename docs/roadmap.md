@@ -92,7 +92,7 @@ corners need focused tests before broad claims of compatibility.
 Acceptance: repeatable real-board boots and a named compatibility matrix.
 ComLynx and physical cartridges are additional gates, not implied capabilities.
 
-## 6. Enhanced graphics configuration — sprites and tile planes route; game and budget open
+## 6. Enhanced graphics configuration — sprites, planes, buttons and sound route; game and budget open
 
 Gate: Enhanced engines · Active
 
@@ -106,9 +106,9 @@ independent pixel/memory tests, real-controller contention/reset checks and
 standalone synthesis. The [native MMIO and CPU diagnostic](architecture/native-graphics-mmio.md)
 now pass six cold/warm boots, CPU asset uploads, completion IRQs and three clock
 configurations. The [enhanced top](milestones/enhanced-skeleton.md) adds native scanout,
-front/back ownership and two [tile planes](chip-design/compositor.md), runs a
-CPU-drawn demo in simulation and routes on Tang with open tools; input, audio
-and a game remain open. With the [enhanced elastic memory service](milestones/enhanced-memory.md),
+front/back ownership, two [tile planes](chip-design/compositor.md), buttons and
+four-voice sound, runs a CPU-drawn demo in simulation and routes on Tang with
+open tools; a game remains open. With the [enhanced elastic memory service](milestones/enhanced-memory.md),
 the renderer-only frame budgets pass across front-read phases and are regression
 limits; [project status](project-status.md) carries the current figures. Complete-system throughput and enhanced timing remain unqualified;
 preserve both baselines and measure the combined CPU, blitter and scanout workload.

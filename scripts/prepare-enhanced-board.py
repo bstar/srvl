@@ -1,7 +1,7 @@
 """Constraints for the enhanced-skeleton bench top from the reviewed pin manifest.
 
 Every top-level bit must be assigned from hardware/boards/tang_nano20k/pins.json;
-manifest entries for ports this top does not have (UART, audio) are skipped.
+manifest entries for ports this top does not have (the serial transmit pin) are skipped.
 Clock targets are frequencies only: no phase relationship, I/O timing or
 physical acceptance is established.
 """
@@ -12,7 +12,7 @@ import sys
 
 TOP = "cb_enhanced_tang_board"
 CLOCK_NETS = {"clocks.sys_clk": 64000000, "clocks.sdram_clk": 64000000, "clocks.serial_clk": 126000000,
-              "clocks.pixel_clk": 25200000, "memory_clk": 8000000}
+              "clocks.pixel_clk": 25200000, "memory_clk": 8000000, "control.audio_clk": 12288000}
 netlist, manifest, out = map(Path, sys.argv[1:4])
 design = json.loads(netlist.read_text())["modules"][TOP]
 config = json.loads(manifest.read_text())

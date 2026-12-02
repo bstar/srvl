@@ -41,6 +41,8 @@ let
       ../sim/blitter-mmio.cpp
       ../sim/native-graphics.cpp
       ../sim/enhanced-system.cpp
+      ../sim/sound.cpp
+      ../sim/serial-pad.cpp
       ../tools
       ../checks
       ../patches
