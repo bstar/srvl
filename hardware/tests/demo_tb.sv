@@ -6,7 +6,7 @@ module demo_tb;
     reg [5:0] joystick = 0;
     reg continuous_tone = 0;
     reg grid = 0;
-    wire ce_pixel, hsync, vsync, de;
+    wire ce_pixel, hsync, vsync, hblank, vblank, de;
     wire [7:0] red, green, blue;
     wire [15:0] audio_left, audio_right;
     wire [31:0] frame_count;
@@ -17,13 +17,11 @@ module demo_tb;
     integer px = 0, py = 0, frames = 0, active_pixels = 0;
     integer tone_edges = 0, samples_since_edge = 0;
     reg old_tone = 0;
-    reg [23:0] prior_pixel;
-    reg [23:0] prior_line [0:639];
     integer preview;
     initial begin
         preview = $fopen("preview.ppm", "wb");
         if (preview == 0) $fatal(1, "preview output could not be opened");
-        $fwrite(preview, "P6\n640 480\n255\n");
+        $fwrite(preview, "P6\n320 240\n255\n");
     end
 
     always @(negedge clk) begin
@@ -32,29 +30,26 @@ module demo_tb;
             $fatal(1, "invalid audio amplitude");
         if (ce_pixel) begin
             if (frames == 1 && de) $fwrite(preview, "%c%c%c", red, green, blue);
-            if (de !== (px < 640 && py < 480)) $fatal(1, "display enable timing");
-            if (hsync !== !(px >= 656 && px < 752)) $fatal(1, "HSYNC timing");
-            if (vsync !== !(py >= 490 && py < 492)) $fatal(1, "VSYNC timing");
-            if (px >= 640 || py < 36 || py >= 444) begin
+            if (de !== (px < 320 && py < 240)) $fatal(1, "display enable timing");
+            if (hblank !== (px >= 320) || vblank !== (py >= 240)) $fatal(1, "blanking timing");
+            if (hsync !== (px >= 336 && px < 366)) $fatal(1, "HSYNC timing");
+            if (vsync !== (py >= 244 && py < 247)) $fatal(1, "VSYNC timing");
+            if (px >= 320 || py < 18 || py >= 222) begin
                 if ({red,green,blue} !== 24'd0) $fatal(1, "blanking/letterbox pixels");
             end else begin
                 active_pixels = active_pixels + 1;
-                if (px[0] && {red,green,blue} !== prior_pixel) $fatal(1, "horizontal 2x replication");
-                if (py[0] && {red,green,blue} !== prior_line[px]) $fatal(1, "vertical 2x replication");
-                if (px == (int'(marker_x)*2 + 4) && py == (36 + int'(marker_y)*2 + 4)) begin
+                if (px == (int'(marker_x) + 4) && py == (18 + int'(marker_y) + 4)) begin
                     if ({red,green,blue} !== (joystick[5] ? 24'h00ffff : 24'hff40ff))
                         $fatal(1, "marker position/color pixel");
                 end
             end
-            if (px < 640) prior_line[px] = {red,green,blue};
-            prior_pixel = {red,green,blue};
-            if (px == 799) begin
+            if (px == 399) begin
                 px = 0;
-                if (py == 524) begin
+                if (py == 261) begin
                     py = 0;
                     frames = frames + 1;
                     if (frames == 2) $fclose(preview);
-                    if (active_pixels != 640*408) $fatal(1, "image extent");
+                    if (active_pixels != 320*204) $fatal(1, "image extent");
                     active_pixels = 0;
                 end else py = py + 1;
             end else px = px + 1;
@@ -131,7 +126,7 @@ module demo_tb;
             next_frame();
         end
         if (marker_x != 0 || marker_y != 0) $fatal(1, "left/up clamp");
-        $display("PASS: raster timing, 2x pixels, frame counter, controls, clamps, reset and audio");
+        $display("PASS: 15 kHz raster timing, native pixels, frame counter, controls, clamps, reset and audio");
         $finish;
     end
     initial begin

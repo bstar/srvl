@@ -7,33 +7,40 @@ module srvl_demo (
     input wire [5:0] joystick,          // Right, Left, Down, Up, A, B
     input wire continuous_tone,
     input wire grid,
-    output wire ce_pixel,              // 25.2 MHz: 800 * 525 * 60
+    output wire ce_pixel,              // 6.3 MHz: 400 * 262 * 60.1
     output reg [7:0] red, green, blue,
-    output wire hsync, vsync, de,
+    output wire hsync, vsync,          // positive pulses, as MiSTer's video_mixer expects
+    output wire hblank, vblank, de,
     output wire [15:0] audio_left, audio_right,
     output reg [31:0] frame_count = 0,
     output reg [8:0] marker_x = 9'd152,
     output reg [7:0] marker_y = 8'd94
 );
-    reg pixel_phase = 0;
-    reg [9:0] h = 0;
-    reg [9:0] v = 0;
-    wire frame_end = pixel_phase && h == 10'd799 && v == 10'd524;
+    // Native 15.75 kHz "240p" raster, like MiSTer's console cores: analog RGB
+    // displays get the core's own timing, and the framework scandoubler or
+    // HDMI scaler produce 31 kHz/HDMI output from it.
+    reg [2:0] pixel_div = 0;
+    reg [8:0] h = 0;
+    reg [8:0] v = 0;
+    wire pixel_phase = pixel_div == 3'd7;
+    wire frame_end = pixel_phase && h == 9'd399 && v == 9'd261;
     assign ce_pixel = pixel_phase;
-    // Standard 640x480 raster with 36 black lines above/below the 640x408 image.
+    // 320x240 active with 18 black lines above/below the 320x204 image.
     // Signals remain running during user reset so the display retains sync.
-    assign hsync = !(h >= 10'd656 && h < 10'd752);
-    assign vsync = !(v >= 10'd490 && v < 10'd492);
-    assign de = h < 10'd640 && v < 10'd480;
+    assign hsync = h >= 9'd336 && h < 9'd366;
+    assign vsync = v >= 9'd244 && v < 9'd247;
+    assign hblank = h >= 9'd320;
+    assign vblank = v >= 9'd240;
+    assign de = !hblank && !vblank;
 
     always @(posedge clk) begin
-        pixel_phase <= ~pixel_phase;
+        pixel_div <= pixel_div + 3'd1;
         if (pixel_phase) begin
-            if (h == 10'd799) begin
+            if (h == 9'd399) begin
                 h <= 0;
-                if (v == 10'd524) v <= 0;
-                else v <= v + 10'd1;
-            end else h <= h + 10'd1;
+                if (v == 9'd261) v <= 0;
+                else v <= v + 9'd1;
+            end else h <= h + 9'd1;
         end
         if (reset) begin
             frame_count <= 0;
@@ -52,12 +59,12 @@ module srvl_demo (
         end
     end
 
-    wire image_area = de && v >= 10'd36 && v < 10'd444;
-    wire [8:0] x = h[9:1];
+    wire image_area = de && v >= 9'd18 && v < 9'd222;
+    wire [8:0] x = h;
     /* verilator lint_off UNUSEDSIGNAL */
-    wire [9:0] image_v = v - 10'd36;
+    wire [8:0] image_v = v - 9'd18;
     /* verilator lint_on UNUSEDSIGNAL */
-    wire [7:0] y = image_v[8:1];
+    wire [7:0] y = image_v[7:0];
     wire marker = x >= marker_x && x < marker_x + 9'd16 &&
                   {1'b0,y} >= {1'b0,marker_y} &&
                   {1'b0,y} < {1'b0,marker_y} + 9'd16;
@@ -66,7 +73,7 @@ module srvl_demo (
     always @* begin
         red = 0; green = 0; blue = 0;
         if (image_area) begin
-            // Eight 40-pixel-wide RGB bars; every logical pixel is repeated 2x2.
+            // Eight 40-pixel-wide RGB bars at native resolution.
             if      (x < 9'd40)  begin red=255; green=255; blue=255; end
             else if (x < 9'd80)  begin red=255; green=255; blue=0;   end
             else if (x < 9'd120) begin red=0;   green=255; blue=255; end

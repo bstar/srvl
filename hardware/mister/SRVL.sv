@@ -41,8 +41,8 @@ assign LED_POWER = 2'b00;
 assign BUTTONS = 2'b00;
 assign AUDIO_MIX = 2'b00;
 assign AUDIO_S = 1'b1;
-// 320:204 reduced to 80:51, displayed inside a 4:3 640x480 raster.
-// The raster already contains the letterbox borders; keep its aspect 4:3.
+// 320:204 image inside a native 320x240 raster that includes the letterbox
+// borders; the whole raster is a 4:3 picture, as on a console core.
 assign VIDEO_ARX = 13'd4;
 assign VIDEO_ARY = 13'd3;
 
@@ -63,6 +63,8 @@ wire pll_locked;
 wire [1:0] buttons;
 wire [127:0] status;
 wire [31:0] joystick;
+wire forced_scandoubler;
+wire [21:0] gamma_bus;
 
 // The instance name is part of sys_top.sdc's clock-group pattern. Preserve the
 // template hierarchy so its asynchronous-domain constraints match this clock.
@@ -74,6 +76,7 @@ pll pll (
 hps_io #(.CONF_STR(CONF_STR)) hps_io (
     .clk_sys(clk_sys), .HPS_BUS(HPS_BUS),
     .buttons(buttons), .status(status), .joystick_0(joystick),
+    .forced_scandoubler(forced_scandoubler), .gamma_bus(gamma_bus),
     .status_in(128'd0), .status_set(1'b0), .status_menumask(16'd0),
     .info_req(1'b0), .info(8'd0),
     .video_rotated(1'b0), .new_vmode(1'b0),
@@ -94,15 +97,29 @@ assign CLK_VIDEO = clk_sys;
 wire [31:0] frame_count;
 wire [8:0] marker_x;
 wire [7:0] marker_y;
+wire ce_pix, hsync, vsync, hblank, vblank;
+wire [7:0] red, green, blue;
 srvl_demo demo (
     .clk(clk_sys), .reset(logic_reset),
     .joystick(joystick[5:0]),
     .continuous_tone(status[1]), .grid(status[2]),
-    .ce_pixel(CE_PIXEL),
-    .red(VGA_R), .green(VGA_G), .blue(VGA_B),
-    .hsync(VGA_HS), .vsync(VGA_VS), .de(VGA_DE),
+    .ce_pixel(ce_pix),
+    .red(red), .green(green), .blue(blue),
+    .hsync(hsync), .vsync(vsync), .hblank(hblank), .vblank(vblank), .de(),
     .audio_left(AUDIO_L), .audio_right(AUDIO_R),
     .frame_count(frame_count), .marker_x(marker_x), .marker_y(marker_y)
+);
+
+// Native 15 kHz on analog outputs, like the console cores; forced_scandoubler=1
+// in MiSTer.ini doubles it to 31 kHz for VGA monitors. HDMI uses the scaler.
+video_mixer #(.LINE_LENGTH(320), .GAMMA(1)) video_mixer (
+    .CLK_VIDEO(CLK_VIDEO), .CE_PIXEL(CE_PIXEL), .ce_pix(ce_pix),
+    .scandoubler(forced_scandoubler), .hq2x(1'b0), .gamma_bus(gamma_bus),
+    .R(red), .G(green), .B(blue),
+    .HSync(hsync), .VSync(vsync), .HBlank(hblank), .VBlank(vblank),
+    .HDMI_FREEZE(1'b0), .freeze_sync(),
+    .VGA_R(VGA_R), .VGA_G(VGA_G), .VGA_B(VGA_B),
+    .VGA_VS(VGA_VS), .VGA_HS(VGA_HS), .VGA_DE(VGA_DE)
 );
 assign LED_USER = frame_count[5];
 endmodule

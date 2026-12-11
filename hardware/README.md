@@ -13,9 +13,15 @@ hash, fitted timing, resource use, and inherited constraint limitations.
 
 ## Behavior
 
-- 50.4 MHz system clock, 25.2 MHz pixel enable, 800 × 525 total raster: 60 Hz.
-- Standard 640 × 480 visible raster. A 320 × 204 logical image is doubled exactly
-  in both directions, with 36 black lines above and below the 640 × 408 image.
+- 50.4 MHz system clock, 6.3 MHz pixel enable, 400 × 262 total raster:
+  15.75 kHz horizontal, 60.1 Hz vertical, like MiSTer's console cores ("240p").
+- 320 × 240 visible raster. The 320 × 204 logical image is shown at native
+  resolution with 18 black lines above and below it.
+- Video passes through the framework's `video_mixer`: analog outputs carry the
+  native 15 kHz timing for RGB monitors and TVs, and `forced_scandoubler=1` in
+  `MiSTer.ini` doubles it to 31 kHz for VGA monitors. HDMI uses MiSTer's scaler.
+  Before this change the core produced a 31 kHz 640 × 480 raster, which a 15 kHz
+  analog RGB display showed as a doubled image.
 - Eight color bars, one-logical-pixel checkerboard, white extent border, and a
   32-bit binary frame indicator across the first 256 logical pixels near the top.
 - Directional input moves a 16 × 16 marker by one logical pixel per frame, clamped
@@ -45,7 +51,7 @@ nix build .#simulation-full -o build/prototype-simulation-full -L
 Normal software work needs only the checks and simulation targets. Both targets
 export `preview.png`, `compile.log`, and `simulation.log`. The image comes from
 the RTL's pixel output.
-Tests check sync/blanking, image size, 2× replication, movement, opposing controls,
+Tests check 15 kHz sync/blanking, image size, native pixels, movement, opposing controls,
 clamps, reset, and audio edge intervals. Normal checks use directed boundary-state
 injection to keep them fast; `simulation-full` runs the testbench's `+long` mode
 and also traverses the full range through held controller input. This takes a few
