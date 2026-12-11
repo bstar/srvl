@@ -33,7 +33,7 @@ let
       ../sim/sound.cpp
       ../sim/serial-pad.cpp
       ../sim/io-timer.cpp
-      ../sim/main.cpp
+      ../sim/main-classic.cpp
       ../sim/courier-enhanced-machine.hpp
       ../scripts/preview-to-png.py
       ../sim/audio-model.hpp
@@ -183,7 +183,7 @@ let
           -LDFLAGS "$(pkg-config --libs sdl2)" \
           upstream.vlt ${cpuHdl}/cpu.v ${source}/hardware/enhanced/*.sv ${source}/hardware/memory/*.sv ${source}/hardware/audio/*.sv \
           ${source}/hardware/boards/tang_nano20k/cb_reset_sync.sv \
-          ${source}/hardware/enhanced/system/cb_enhanced_system.sv ${source}/sim/main.cpp \
+          ${source}/hardware/enhanced/system/cb_enhanced_system.sv ${source}/sim/main-classic.cpp \
           > compile.log 2>&1 || { tail -100 compile.log; exit 1; }
         mkdir -p "$out/bin" "$out/share/srvl"
         cp obj/Venhanced_system "$out/bin/srvl-courier-enhanced"

@@ -9,7 +9,12 @@ frame. Nothing has run on a board.
 
 ## What was ported
 
-The game is one assembly source, [courier.s](../../firmware/courier.s). Its
+This port is of the one-screen edition. The prototype console now runs a
+scrolling edition with larger levels ([courier.s](../../firmware/courier.s));
+the one-screen source and its self-test are kept as `courier-classic.s` and
+`main-classic.cpp` for this machine until that edition is ported here.
+
+The game is one assembly source, [courier-classic.s](../../firmware/courier-classic.s). Its
 rules, mazes, guards, timing and text are the same lines in both builds. What
 differs is where its hardware tables live. The prototype had a tile map,
 attribute map, sprite table and palette as memory-mapped hardware; the game
@@ -58,7 +63,7 @@ states the window as part of the contract.
 
 ## How it is checked
 
-The game's existing [self-test](../../sim/main.cpp) drives the machine through
+The game's existing [self-test](../../sim/main-classic.cpp) drives the machine through
 the controller only: it boots, reads the screen, steers through four circuits,
 uses the jam pulse, loses on purpose, pauses and resets. It does not implement
 the rules or touch RAM to force a result. The same test source now runs

@@ -11,9 +11,9 @@ subprocess.run(["ca65", "-I", str(firmware), "-o", "courier.o",
 subprocess.run(["ld65", "-C", str(firmware / "rom.cfg"), "-o", str(destination / "courier.bin"),
                 "-m", str(destination / "courier.map"), "-Ln", str(destination / "courier.labels"),
                 "courier.o"], check=True)
-# The same source assembled for the enhanced console.
+# The enhanced console still runs the one-screen edition of the game.
 subprocess.run(["ca65", "-D", "ENHANCED=1", "-I", str(firmware), "-o", "courier-enhanced.o",
-                "-l", str(destination / "courier-enhanced.lst"), str(firmware / "courier.s")], check=True)
+                "-l", str(destination / "courier-enhanced.lst"), str(firmware / "courier-classic.s")], check=True)
 subprocess.run(["ld65", "-C", str(firmware / "rom.cfg"), "-o", str(destination / "courier-enhanced.bin"),
                 "-m", str(destination / "courier-enhanced.map"), "-Ln", str(destination / "courier-enhanced.labels"),
                 "courier-enhanced.o"], check=True)

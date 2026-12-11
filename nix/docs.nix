@@ -46,6 +46,7 @@ let
       ../sim/sound.cpp
       ../sim/io-timer.cpp
       ../sim/main.cpp
+      ../sim/main-classic.cpp
       ../sim/machine.hpp
       ../sim/courier-enhanced-machine.hpp
       ../sim/serial-pad.cpp
