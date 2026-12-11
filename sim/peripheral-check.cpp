@@ -19,7 +19,12 @@ public:
     void write(unsigned a,unsigned v) {
         d.address=a;d.write_data=v;d.write_enable=1;tick();d.write_enable=0;
     }
-    unsigned read(unsigned a) { d.address=a;d.read_enable=1;d.eval();return d.read_data; }
+    // As on the CPU bus: the address is set after a rising edge and the data is
+    // taken after the falling edge, where the block-RAM read ports sample it.
+    unsigned read(unsigned a) { d.address=a;d.read_enable=1;d.clk=0;d.eval();return d.read_data; }
+    // A VRAM read that starts its own bus cycle, so back-to-back reads each see
+    // a falling edge with their own address.
+    unsigned read_vram(unsigned a) { tick();return read(a); }
     void color(unsigned index,unsigned rgb) { write(0x4000+index*2,rgb&255);write(0x4001+index*2,rgb>>8); }
     uint32_t rgb() const { return (uint32_t(d.red)<<16)|(uint32_t(d.green)<<8)|d.blue; }
     std::array<uint32_t,320*204> frame() {
@@ -52,7 +57,8 @@ int main() {
         for (unsigned a=0x2000;a<0x3000;++a) b.write(a,0);
         b.write(0x2000,'A');b.write(0x2800,0x40);
         b.write(0x2001,0);b.write(0x2801,0x05);
-        check(b.read(0x2000)=='A' && b.read(0x2800)==0x40,"Tile/attribute banks alias");
+        check(b.read_vram(0x2000)=='A' && b.read_vram(0x2800)==0x40 &&
+              b.read_vram(0x2001)==0 && b.read_vram(0x2801)==0x05,"Tile/attribute banks alias");
         b.color(0,0x123);b.color(1,0x001);b.color(4,0xa5f);b.color(5,0x06a);b.color(15,0xfed);
         b.write(0x401f,0xff);
         check(b.read(0x401f)==15,"RGB444 high nibble must mask reserved bits");
@@ -141,7 +147,7 @@ int main() {
 
         b.reset();
         check(b.read(0x4020)==0 && b.read(0x403f)==0,"Reset did not disable video/diagnostic");
-        check(b.read(0x2000)=='A',"Reset must retain VRAM; software initializes it");
+        check(b.read_vram(0x2000)=='A',"Reset must retain VRAM; software initializes it");
         b.d.buttons=0xa5;
         b.write(0x4023,1);
         check(b.read(0x4030)==0,"Input changed before frame latch");

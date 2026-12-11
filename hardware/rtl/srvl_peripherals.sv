@@ -20,9 +20,13 @@ module srvl_peripherals #(
     output reg [7:0] diagnostic = 0
 );
     // Separate tile/attribute banks permit simultaneous one-clock video fetches.
-    // Firmware initializes VRAM before enabling the display.
+    // Firmware initializes VRAM before enabling the display. The CPU reads its
+    // own copy, so each block RAM has one write and one read port.
     reg [7:0] tiles [0:2047];
     reg [7:0] attributes [0:2047];
+    reg [7:0] cpu_tiles [0:2047];
+    reg [7:0] cpu_attributes [0:2047];
+    reg [7:0] cpu_tile_data = 0, cpu_attribute_data = 0;
     reg [7:0] font_rom [0:2047];
     reg [31:0] sprite_rom [0:127];
     initial begin
@@ -98,8 +102,13 @@ module srvl_peripherals #(
                     end
                 end
                 if (address[15:12] == 4'h2) begin
-                    if (address[11]) attributes[address[10:0]] <= write_data;
-                    else tiles[address[10:0]] <= write_data;
+                    if (address[11]) begin
+                        attributes[address[10:0]] <= write_data;
+                        cpu_attributes[address[10:0]] <= write_data;
+                    end else begin
+                        tiles[address[10:0]] <= write_data;
+                        cpu_tiles[address[10:0]] <= write_data;
+                    end
                 end
                 if (address[15:5] == 11'h200) begin
                     if (address[0]) palette[address[4:1]][11:8] <= write_data[3:0];
@@ -129,11 +138,16 @@ module srvl_peripherals #(
         end
     end
 
+    // Falling-edge reads: ready before the CPU's next rising edge, as in srvl_soc.
+    always @(negedge clk) begin
+        cpu_tile_data <= cpu_tiles[address[10:0]];
+        cpu_attribute_data <= cpu_attributes[address[10:0]];
+    end
     always @* begin
         read_data = 0;
         if (read_enable) begin
             if (address[15:12] == 4'h2)
-                read_data = address[11] ? attributes[address[10:0]] : tiles[address[10:0]];
+                read_data = address[11] ? cpu_attribute_data : cpu_tile_data;
             if (address[15:5] == 11'h200)
                 read_data = address[0] ? {4'd0,palette[address[4:1]][11:8]} : palette[address[4:1]][7:0];
             if (address >= 16'h4100 && address < 16'h4140) read_data = sprites[address[5:0]];

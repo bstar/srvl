@@ -35,7 +35,15 @@ module srvl_soc #(
     // adapter must map this function onto its dedicated clock-control resource.
     reg cpu_running = 1;
     always @(negedge clk) cpu_running <= reset || !cpu_sleep;
+`ifdef ALTERA_RESERVED_QIS
+    // Quartus: the clock-control block registers the enable on the falling
+    // edge itself, matching cpu_running, and keeps the gated clock global.
+    wire cpu_clock;
+    cyclonev_clkena #(.clock_type("Global Clock"), .ena_register_mode("falling edge"))
+        cpu_clock_gate (.inclk(clk), .ena(reset || !cpu_sleep), .outclk(cpu_clock), .enaout());
+`else
     wire cpu_clock = clk && cpu_running;
+`endif
     wire [7:0] peripheral_data;
     // Only genuine CPU read cycles reach the peripherals: the timer's low-byte
     // snapshot must not fire on dummy cycles or while the CPU clock is stopped.
@@ -51,10 +59,18 @@ module srvl_soc #(
             ram[address[12:0]] <= write_data;
     end
     // ROM writes and unmapped writes have no effect. Unmapped reads return zero.
-    // Asynchronous read data remains valid even during the CPU's dummy bus cycles.
+    // Block RAM reads on the falling edge: the CPU's address has settled since
+    // the rising edge, and the data is ready well before the next rising edge
+    // when the CPU takes it, as with an asynchronous read. Data remains valid
+    // during the CPU's dummy bus cycles.
+    reg [7:0] rom_data, ram_data;
+    always @(negedge clk) begin
+        rom_data <= rom[address[14:0]];
+        ram_data <= ram[address[12:0]];
+    end
     always @* begin
-        if (address[15]) read_data = rom[address[14:0]];
-        else if (address < 16'h2000) read_data = ram[address[12:0]];
+        if (address[15]) read_data = rom_data;
+        else if (address < 16'h2000) read_data = ram_data;
         else read_data = peripheral_data;
     end
     srvl_peripherals #(.FONT_FILE(FONT_FILE),.SPRITE_FILE(SPRITE_FILE)) peripherals (
