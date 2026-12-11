@@ -1,7 +1,10 @@
-# Run with quartus_sta -t scripts/check-timing.tcl SRVL after fitting.
+# Run with quartus_sta -t scripts/check-timing.tcl PROJECT [MHZ] after fitting.
+# MHZ is the core clock that must be present; the SRVL test core's is 50.4.
 package require ::quartus::project
 package require ::quartus::sta
 project_open [lindex $quartus(args) 0]
+set core_mhz 50.4
+if {[llength $quartus(args)] > 1} { set core_mhz [lindex $quartus(args) 1] }
 create_timing_netlist
 read_sdc
 update_timing_netlist
@@ -9,12 +12,13 @@ report_clocks -file prototype-clocks.rpt
 set found_demo_clock 0
 foreach_in_collection clock [get_clocks *] {
     set period [get_clock_info -period $clock]
-    if {abs($period - (1000.0 / 50.4)) < 0.01} {
+    # Relative: a fractional PLL lands within a few parts in 10^4 of its target.
+    if {abs($period * $core_mhz / 1000.0 - 1.0) < 0.001} {
         set found_demo_clock 1
     }
 }
 if {!$found_demo_clock} {
-    post_message -type error "No 50.4 MHz clock found in fitted timing netlist"
+    post_message -type error "No $core_mhz MHz clock found in fitted timing netlist"
     exit 1
 }
 foreach check {setup hold} {

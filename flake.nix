@@ -275,6 +275,49 @@
               cd "$out"
               sha256sum SRVL.rbf > sha256.txt
             '';
+        # Circuit Courier on the software-prototype console, as a MiSTer core.
+        courier-mister =
+          pkgs.runCommand "srvl-courier-mister"
+            {
+              nativeBuildInputs = [
+                quartus
+                pkgs.python3
+              ];
+              project = pkgs.lib.fileset.toSource {
+                root = ./.;
+                fileset = pkgs.lib.fileset.unions [
+                  ./hardware/rtl/srvl_cpu.sv
+                  ./hardware/rtl/srvl_peripherals.sv
+                  ./hardware/rtl/srvl_soc.sv
+                  ./hardware/mister/Courier.sv
+                  ./scripts/prepare-mister.py
+                  ./scripts/check-timing.tcl
+                ];
+              };
+            }
+            ''
+              export HOME="$TMPDIR/home"
+              mkdir -p "$HOME"
+              python "$project/scripts/prepare-mister.py" ${mister-template} "$project" "$TMPDIR/mister-build" \
+                --courier ${software.cpu-hdl} ${software.game-data}
+              cd "$TMPDIR/mister-build"
+              if ! quartus_sh --flow compile Courier > quartus.log 2>&1; then
+                tail -100 quartus.log
+                exit 1
+              fi
+              if ! quartus_sta -t "$project/scripts/check-timing.tcl" Courier 6.288 > timing-check.log 2>&1; then
+                cat timing-check.log
+                exit 1
+              fi
+              test -s output_files/Courier.rbf
+              mkdir -p "$out/reports"
+              cp output_files/Courier.rbf "$out/CircuitCourier.rbf"
+              cp output_files/*.rpt "$out/reports/"
+              cp quartus.log timing-check.log prototype-*.rpt "$out/reports/"
+              cp LICENSE.MiSTer LICENSE.cpu.txt "$out/"
+              cd "$out"
+              sha256sum CircuitCourier.rbf > sha256.txt
+            '';
       };
       apps.${system} = {
         lynx-link = {
