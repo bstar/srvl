@@ -86,26 +86,26 @@ module demo_tb;
         reset = 0;
         joystick = 6'b010101; // right, down, A
         next_frame();
-        if (marker_x != 153 || marker_y != 95 || frame_count != 1)
+        if (marker_x != 153 || marker_y != 161 || frame_count != 1)
             $fatal(1, "frame-latched controller movement");
         if (audio_left == 0 || tone_edges < 14) $fatal(1, "button tone missing");
         joystick = 6'b001010; // left/up, muted
         next_frame();
-        if (marker_x != 152 || marker_y != 94 || frame_count != 2)
+        if (marker_x != 152 || marker_y != 160 || frame_count != 2)
             $fatal(1, "reverse controller movement");
         if (audio_left != 0) $fatal(1, "tone should mute on release");
         joystick = 6'b001111; // opposing directions cancel
         grid = 1;
         continuous_tone = 1;
         next_frame();
-        if (marker_x != 152 || marker_y != 94 || audio_left == 0)
+        if (marker_x != 152 || marker_y != 160 || audio_left == 0)
             $fatal(1, "opposing directions or continuous tone");
         joystick = 6'b100000;
         next_frame(); // Pixel assertions check B's alternate marker color.
         // User reset changes state and sound while raster counters keep running.
         reset = 1;
         repeat (6) @(negedge clk);
-        if (marker_x != 152 || marker_y != 94 || frame_count != 0 || audio_left != 0)
+        if (marker_x != 152 || marker_y != 160 || frame_count != 0 || audio_left != 0)
             $fatal(1, "reset state");
         reset = 0;
         joystick = 6'b010101;

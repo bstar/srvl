@@ -93,6 +93,7 @@
           }
           ''
             export HOME="$TMPDIR"
+            cp ${./hardware/rtl/srvl_logo.hex} srvl_logo.hex
             verilator --binary --timing --top-module demo_tb \
               --Mdir obj_dir ${./hardware/rtl/srvl_demo.sv} ${./hardware/tests/demo_tb.sv} > compile.log 2>&1 || { cat compile.log; exit 1; }
             ./obj_dir/Vdemo_tb ${pkgs.lib.optionalString long "+long"} > simulation.log 2>&1 || { cat simulation.log; exit 1; }
@@ -112,7 +113,7 @@
             export HOME="$TMPDIR"
             lint() { verilator --lint-only -Wall -Wno-DECLFILENAME -Wno-PROCASSINIT "$@" >> lint.log 2>&1 || { cat lint.log; exit 1; }; }
             printf '`verilator_config\nlint_off -file "%s"\n' ${software.cpu-hdl}/cpu.v > upstream.vlt
-            lint --top-module srvl_demo ${./hardware/rtl/srvl_demo.sv}
+            lint --top-module srvl_demo -GLOGO_FILE='"${./hardware/rtl/srvl_logo.hex}"' ${./hardware/rtl/srvl_demo.sv}
             lint --top-module srvl_peripherals ${./hardware/rtl/srvl_peripherals.sv}
             lint --top-module srvl_soc upstream.vlt ${software.cpu-hdl}/cpu.v \
               ${./hardware/rtl/srvl_cpu.sv} ${./hardware/rtl/srvl_peripherals.sv} ${./hardware/rtl/srvl_soc.sv}
@@ -246,6 +247,7 @@
                 root = ./.;
                 fileset = pkgs.lib.fileset.unions [
                   ./hardware/rtl/srvl_demo.sv
+                  ./hardware/rtl/srvl_logo.hex
                   ./hardware/mister/SRVL.sv
                   ./scripts/prepare-mister.py
                   ./scripts/check-timing.tcl

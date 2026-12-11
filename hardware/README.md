@@ -22,8 +22,11 @@ hash, fitted timing, resource use, and inherited constraint limitations.
   `MiSTer.ini` doubles it to 31 kHz for VGA monitors. HDMI uses MiSTer's scaler.
   Before this change the core produced a 31 kHz 640 × 480 raster, which a 15 kHz
   analog RGB display showed as a doubled image.
-- Eight color bars, one-logical-pixel checkerboard, white extent border, and a
-  32-bit binary frame indicator across the first 256 logical pixels near the top.
+- The SRVL logo (256 × 64, white with an orange nose) centred on black, a white
+  extent border, and a 32-bit binary frame indicator across the first 256 logical
+  pixels near the top. The logo comes from `hardware/assets/srvl-logo.png`;
+  regenerate `rtl/srvl_logo.hex` with `scripts/make-logo.py` after changing it.
+  Earlier builds showed eight color bars and a checkerboard here.
 - Directional input moves a 16 × 16 marker by one logical pixel per frame, clamped
   to the image. Opposing directions cancel. Button B changes its color while held.
 - Button A plays a 440 Hz square wave in both channels at modest digital amplitude.
@@ -97,7 +100,7 @@ copy `SRVL.rbf` to a new file under `_Other/` and select it in the menu.
 Deferred under ADR 0004. These checks remain required before claiming the core
 works on a physical MiSTer; they are not a gate for the current software milestone.
 
-1. Confirm an intact border, eight color bars, exact checkerboard pixels and black
+1. Confirm an intact border, a sharp centred logo with an orange nose, and black
    bands. Check the monitor/scaler reports approximately 60 Hz; input timing is
    60 Hz but output also depends on MiSTer's video configuration.
 2. Move the marker in all directions and to the limits; hold B to change color.

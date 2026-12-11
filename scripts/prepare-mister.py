@@ -47,6 +47,7 @@ if args.courier:
     sources = ["rtl/cpu.v"] + [f"rtl/{source}" for source in rtl]
 else:
     shutil.copy(project / "hardware/rtl/srvl_demo.sv", dest / "rtl/srvl_demo.sv")
+    shutil.copy(project / "hardware/rtl/srvl_logo.hex", dest / "srvl_logo.hex")
     sources = ["rtl/srvl_demo.sv"]
 for path in dest.rglob("*"):
     path.chmod(path.stat().st_mode | stat.S_IWUSR)

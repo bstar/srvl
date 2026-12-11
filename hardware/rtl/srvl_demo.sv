@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Prototype display/input/audio circuit; not the final console graphics engine.
 `timescale 1ns/1ps
-module srvl_demo (
+module srvl_demo #(
+    parameter LOGO_FILE = "srvl_logo.hex"
+) (
     input wire clk,                    // 50.4 MHz
     input wire reset,
     input wire [5:0] joystick,          // Right, Left, Down, Up, A, B
@@ -14,7 +16,7 @@ module srvl_demo (
     output wire [15:0] audio_left, audio_right,
     output reg [31:0] frame_count = 0,
     output reg [8:0] marker_x = 9'd152,
-    output reg [7:0] marker_y = 8'd94
+    output reg [7:0] marker_y = 8'd160
 );
     // Native 15.75 kHz "240p" raster, like MiSTer's console cores: analog RGB
     // displays get the core's own timing, and the framework scandoubler or
@@ -45,7 +47,7 @@ module srvl_demo (
         if (reset) begin
             frame_count <= 0;
             marker_x <= 9'd152;
-            marker_y <= 8'd94;
+            marker_y <= 8'd160;
         end else if (frame_end) begin
             frame_count <= frame_count + 32'd1;
             if (joystick[0] && !joystick[1] && marker_x < 9'd304)
@@ -68,26 +70,27 @@ module srvl_demo (
     wire marker = x >= marker_x && x < marker_x + 9'd16 &&
                   {1'b0,y} >= {1'b0,marker_y} &&
                   {1'b0,y} < {1'b0,marker_y} + 9'd16;
+    // SRVL logo, 256x64 at 2 bits per pixel (0 black, 1 white, 2 orange),
+    // centred on the 320x204 image. Block RAM read: h and v hold for eight
+    // clocks per pixel, so the registered pixel is current well before ce_pixel.
+    reg [1:0] logo [0:16383];
+    initial $readmemh(LOGO_FILE, logo);
+    /* verilator lint_off UNUSEDSIGNAL */
+    wire [8:0] logo_x = x - 9'd32;
+    wire [7:0] logo_y = y - 8'd70;
+    /* verilator lint_on UNUSEDSIGNAL */
+    wire in_logo = x >= 9'd32 && x < 9'd288 && y >= 8'd70 && y < 8'd134;
+    reg [1:0] logo_pixel = 0;
+    always @(posedge clk) logo_pixel <= logo[{logo_y[5:0], logo_x[7:0]}];
     // Avoid divide hardware for the per-frame counter strip: 32 blocks, 8 px wide.
     wire [4:0] frame_bit = x[7:3];
     always @* begin
         red = 0; green = 0; blue = 0;
         if (image_area) begin
-            // Eight 40-pixel-wide RGB bars at native resolution.
-            if      (x < 9'd40)  begin red=255; green=255; blue=255; end
-            else if (x < 9'd80)  begin red=255; green=255; blue=0;   end
-            else if (x < 9'd120) begin red=0;   green=255; blue=255; end
-            else if (x < 9'd160) begin red=0;   green=255; blue=0;   end
-            else if (x < 9'd200) begin red=255; green=0;   blue=255; end
-            else if (x < 9'd240) begin red=255; green=0;   blue=0;   end
-            else if (x < 9'd280) begin red=0;   green=0;   blue=255; end
-            else                begin red=32;  green=32;  blue=32;  end
-            if (y >= 8'd150) begin
-                red = x[0] ^ y[0] ? 8'd255 : 8'd0;
-                green = red; blue = red;
-            end
+            if (in_logo && logo_pixel == 2'd1) begin red=238; green=238; blue=221; end
+            if (in_logo && logo_pixel == 2'd2) begin red=255; green=119; blue=34;  end
             if (grid && (x[3:0] == 0 || y[3:0] == 0)) begin
-                red=0; green=0; blue=0;
+                red=64; green=64; blue=64;
             end
             if (y < 8'd4 && x < 9'd256) begin
                 red=0; green=frame_count[frame_bit] ? 8'd255 : 8'd32; blue=0;
