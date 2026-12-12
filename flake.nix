@@ -199,6 +199,7 @@
         sound-check = enhancedSystem.soundCheck;
         io-timer-check = enhancedSystem.timerCheck;
         tile-warp-check = enhancedSystem.warpCheck;
+        triangle-engine-check = enhancedSystem.triangleCheck;
         cube-warp-rom = enhancedSystem.cubeRom;
         cube-warp-check = enhancedSystem.cubeCheck;
         cube-warp-recording = enhancedSystem.cubeRecording;
@@ -383,6 +384,7 @@
         sound = enhancedSystem.soundCheck;
         io-timer = enhancedSystem.timerCheck;
         tile-warp = enhancedSystem.warpCheck;
+        triangle-engine = enhancedSystem.triangleCheck;
         cube-warp = enhancedSystem.cubeCheck;
         courier-enhanced = enhancedSystem.courierCheck;
         enhanced-board = enhancedSystem.routeCheck;

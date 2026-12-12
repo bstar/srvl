@@ -67,6 +67,7 @@ module cb_blitter_mmio (
     localparam integer FIELD_BYTE_VALUE=cb_abi_pkg::FIELD_BYTE_VALUE;
     localparam logic [1:0] OP_WRITE_BYTE=cb_abi_pkg::OP_WRITE_BYTE;
     localparam logic [2:0] ERROR_FORMAT=cb_abi_pkg::ERROR_FORMAT;
+    localparam integer TRIANGLE_VERTICES=cb_abi_pkg::TRIANGLE_V0;
     typedef struct packed {
         logic [15:0] tag;
         logic [2:0] error;
@@ -84,11 +85,26 @@ module cb_blitter_mmio (
     // Graphics-domain launch register: the CPU-domain synchronizer must sample
     // a flop, not the combinational OR of several fault sources.
     reg fault_launch;
-    typedef enum logic [2:0] {IDLE,DECODE,DRAW_REQUEST,DRAW_WAIT,BYTE_REQUEST,BYTE_WAIT,WAIT_ACK} state_t;
+    typedef enum logic [3:0] {IDLE,DECODE,DRAW_REQUEST,DRAW_WAIT,BYTE_REQUEST,BYTE_WAIT,TRIANGLE_REQUEST,TRIANGLE_WAIT,WAIT_ACK} state_t;
     state_t state;
     reg [31:0] elapsed, byte_stalls;
     wire engine_ready, engine_done, engine_fault, _unused_engine_busy;
     wire [15:0] engine_tag;
+    // The triangle engine shares the blitter's memory port: one command runs at a time.
+    reg triangle_owner;
+    wire triangle_ready, triangle_done, triangle_fault;
+    wire [15:0] triangle_tag;
+    wire [2:0] triangle_error;
+    wire [31:0] triangle_cycles, triangle_samples, triangle_pixels, triangle_reads, triangle_writes, triangle_stalls;
+    wire draw_valid, draw_write, triangle_valid, triangle_write;
+    wire [22:0] draw_address, triangle_address;
+    wire [31:0] draw_data, triangle_data;
+    wire [3:0] draw_mask, triangle_mask;
+    assign memory_valid=triangle_owner ? triangle_valid:draw_valid;
+    assign memory_write=triangle_owner ? triangle_write:draw_write;
+    assign memory_address=triangle_owner ? triangle_address:draw_address;
+    assign memory_data=triangle_owner ? triangle_data:draw_data;
+    assign memory_mask=triangle_owner ? triangle_mask:draw_mask;
     wire [2:0] engine_error;
     wire [31:0] engine_cycles, engine_samples, engine_pixels, engine_reads, engine_writes, engine_stalls;
     function automatic [7:0] field_byte(input integer index);
@@ -109,8 +125,15 @@ module cb_blitter_mmio (
     wire [15:0] clip_x1_bytes={field_byte(FIELD_CLIP_X1+1),field_byte(FIELD_CLIP_X1)};
     wire [15:0] clip_y1_bytes={field_byte(FIELD_CLIP_Y1+1),field_byte(FIELD_CLIP_Y1)};
     wire [7:0] colors=field_byte(FIELD_COLORS);
-    wire bad_format=flags[7] || destination_bytes[23] ||
-        (flags[1] ? (|flags[7:2]):
+    wire [191:0] vertices=active[TRIANGLE_VERTICES*8 +: 192];
+    function automatic vertex_in_range(input integer index);
+        // x and y must lie in -16384..16383 (1/16 pixel).
+        vertex_in_range=(vertices[index*64+14]==vertices[index*64+15]) && (vertices[index*64+30]==vertices[index*64+31]);
+    endfunction
+    wire bad_triangle=(|flags[5:0]) || source_bytes[23] || (|source_bytes[16:0]) ||
+        !vertex_in_range(0) || !vertex_in_range(1) || !vertex_in_range(2);
+    wire bad_format=destination_bytes[23] || (flags[7] ? bad_triangle:
+        flags[1] ? (|flags[7:2]):
          (source_bytes[23] || (|source_width_bytes[15:9]) || (|source_height_bytes[15:9]) ||
           (|x_bytes[15:12]) || (|y_bytes[15:12]) || (|width_bytes[15:11]) || (|height_bytes[15:11]) ||
           (|clip_x0_bytes[15:10]) || (|clip_y0_bytes[15:10]) || (|clip_x1_bytes[15:10]) || (|clip_y1_bytes[15:10])));
@@ -119,7 +142,7 @@ module cb_blitter_mmio (
     assign byte_address={destination_bytes[22:2],2'b0};
     assign byte_data={24'b0,field_byte(FIELD_BYTE_VALUE)}<<(destination_bytes[1:0]*8);
     assign byte_mask=byte_write ? (4'b0001<<destination_bytes[1:0]):4'b0;
-    assign protocol_fault=engine_fault || byte_fault || external_protocol_fault;
+    assign protocol_fault=engine_fault || triangle_fault || byte_fault || external_protocol_fault;
     assign irq=!reset && irq_enable && (done || rejected || fault_sync2);
     // The descriptor window starts on a 64-byte boundary (enforced by the
     // generator), so the low six address bits index its bytes.
@@ -188,7 +211,7 @@ module cb_blitter_mmio (
         if(reset) begin
             request_sync1<=0; request_sync2<=0; request_seen<=0;
             acknowledge_sync1<=0; acknowledge_sync2<=0; reply_toggle<=0;
-            active<=0; graphics_result<='0; state<=IDLE; elapsed<=0; byte_stalls<=0; byte_fault<=0;
+            active<=0; graphics_result<='0; state<=IDLE; elapsed<=0; byte_stalls<=0; byte_fault<=0; triangle_owner<=0;
         end else begin
             request_sync1<=request_toggle; request_sync2<=request_sync1;
             acknowledge_sync1<=acknowledge_toggle; acknowledge_sync2<=acknowledge_sync1;
@@ -202,7 +225,10 @@ module cb_blitter_mmio (
                 DECODE: begin
                     graphics_result<='0; graphics_result.tag<=tag;
                     if(bad_format) begin graphics_result.error<=ERROR_FORMAT; reply_toggle<=!reply_toggle; state<=WAIT_ACK; end
-                    else state<=flags[1] ? BYTE_REQUEST:DRAW_REQUEST;
+                    else begin
+                        triangle_owner<=flags[7];
+                        state<=flags[7] ? TRIANGLE_REQUEST:flags[1] ? BYTE_REQUEST:DRAW_REQUEST;
+                    end
                 end
                 DRAW_REQUEST: if(engine_ready) state<=DRAW_WAIT;
                 DRAW_WAIT: if(engine_done) begin
@@ -210,6 +236,14 @@ module cb_blitter_mmio (
                     graphics_result.data<=0; graphics_result.cycles<=engine_cycles;
                     graphics_result.samples<=engine_samples; graphics_result.pixels<=engine_pixels;
                     graphics_result.reads<=engine_reads; graphics_result.writes<=engine_writes; graphics_result.stalls<=engine_stalls;
+                    reply_toggle<=!reply_toggle; state<=WAIT_ACK;
+                end
+                TRIANGLE_REQUEST: if(triangle_ready) state<=TRIANGLE_WAIT;
+                TRIANGLE_WAIT: if(triangle_done) begin
+                    graphics_result.tag<=triangle_tag; graphics_result.error<=triangle_error;
+                    graphics_result.data<=0; graphics_result.cycles<=triangle_cycles;
+                    graphics_result.samples<=triangle_samples; graphics_result.pixels<=triangle_pixels;
+                    graphics_result.reads<=triangle_reads; graphics_result.writes<=triangle_writes; graphics_result.stalls<=triangle_stalls;
                     reply_toggle<=!reply_toggle; state<=WAIT_ACK;
                 end
                 BYTE_REQUEST: if(byte_ready) state<=BYTE_WAIT;
@@ -239,7 +273,17 @@ module cb_blitter_mmio (
         .completion_valid(engine_done),.completion_ready(state==DRAW_WAIT),.completion_tag(engine_tag),.completion_error(engine_error),
         .busy(_unused_engine_busy),.protocol_fault(engine_fault),.command_cycles(engine_cycles),.sampled_pixels(engine_samples),.written_pixels(engine_pixels),
         .read_requests(engine_reads),.write_requests(engine_writes),.memory_stalls(engine_stalls),
-        .memory_valid(memory_valid),.memory_ready(memory_ready),.memory_write(memory_write),.memory_address(memory_address),
-        .memory_data(memory_data),.memory_mask(memory_mask),.memory_response(memory_response),.memory_read_data(memory_read_data)
+        .memory_valid(draw_valid),.memory_ready(memory_ready && !triangle_owner),.memory_write(draw_write),.memory_address(draw_address),
+        .memory_data(draw_data),.memory_mask(draw_mask),.memory_response(memory_response && !triangle_owner),.memory_read_data(memory_read_data)
+    );
+    cb_triangle_engine triangles (
+        .clk(graphics_clk),.reset(reset),.command_valid(state==TRIANGLE_REQUEST && !reset),.command_ready(triangle_ready),
+        .command_tag(tag),.command_transparent(flags[6]),.command_texture(source_bytes[22:17]),
+        .command_destination(destination_bytes[22:0]),.command_vertices(vertices),
+        .completion_valid(triangle_done),.completion_ready(state==TRIANGLE_WAIT),.completion_tag(triangle_tag),.completion_error(triangle_error),
+        .protocol_fault(triangle_fault),.command_cycles(triangle_cycles),.sampled_pixels(triangle_samples),.written_pixels(triangle_pixels),
+        .read_requests(triangle_reads),.write_requests(triangle_writes),.memory_stalls(triangle_stalls),
+        .memory_valid(triangle_valid),.memory_ready(memory_ready && triangle_owner),.memory_write(triangle_write),.memory_address(triangle_address),
+        .memory_data(triangle_data),.memory_mask(triangle_mask),.memory_response(memory_response && triangle_owner),.memory_read_data(memory_read_data)
     );
 endmodule

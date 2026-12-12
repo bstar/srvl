@@ -37,6 +37,7 @@ let
       ../sim/serial-pad.cpp
       ../sim/io-timer.cpp
       ../sim/tile-warp.cpp
+      ../sim/triangle-engine.cpp
       ../sim/main-classic.cpp
       ../sim/courier-enhanced-machine.hpp
       ../scripts/preview-to-png.py
@@ -180,6 +181,28 @@ let
           -CFLAGS '-O2 -std=c++17' ${source}/hardware/enhanced/cb_tile_planes.sv ${source}/sim/tile-warp.cpp \
           > compile.log 2>&1 || { tail -100 compile.log; exit 1; }
         ./obj/Vtile_planes > test.log 2>&1 || { cat test.log; exit 1; }
+        cat test.log
+        test "$(grep -c '^PASS' test.log)" = 1
+        mkdir "$out"
+        cp compile.log test.log "$out/"
+        ln -s ${source} "$out/source"
+        verilator --version > "$out/tool-version.txt"
+      '';
+  triangleCheck =
+    runCommand "srvl-triangle-engine-check"
+      {
+        nativeBuildInputs = [
+          verilator
+          stdenv.cc
+          gnumake
+          python3
+        ];
+      }
+      ''
+        verilator --cc --exe --build -j 4 -Wall -Wno-DECLFILENAME --top-module cb_triangle_engine --prefix Vtriangle_engine --Mdir obj \
+          -CFLAGS '-O2 -std=c++17' ${source}/hardware/enhanced/cb_triangle_engine.sv ${source}/sim/triangle-engine.cpp \
+          > compile.log 2>&1 || { tail -100 compile.log; exit 1; }
+        ./obj/Vtriangle_engine > test.log 2>&1 || { cat test.log; exit 1; }
         cat test.log
         test "$(grep -c '^PASS' test.log)" = 1
         mkdir "$out"
@@ -479,5 +502,6 @@ in
     systemCheck
     timerCheck
     warpCheck
+    triangleCheck
     ;
 }
