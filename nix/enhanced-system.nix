@@ -30,6 +30,9 @@ let
       ../firmware/cube-warp.s
       ../scripts/make-cube.py
       ../sim/cube-warp-system.cpp
+      ../firmware/cube-3d.s
+      ../scripts/make-cube-3d.py
+      ../sim/cube-3d-system.cpp
       ../firmware/graphics-abi.inc
       ../firmware/rom.cfg
       ../sim/enhanced-system.cpp
@@ -210,9 +213,12 @@ let
         ln -s ${source} "$out/source"
         verilator --version > "$out/tool-version.txt"
       '';
-  # The cube warp prototype: geometry checked against a ray cast, then the ROM.
-  cubeRom =
-    runCommand "srvl-cube-warp-rom"
+  # The two cube prototypes: geometry checked by the generator, then the ROM.
+  # Prototype A draws with plane 0's perspective warp, B with the blitter's
+  # textured triangles.
+  makeCubeRom =
+    rom: generator: data:
+    runCommand "srvl-${rom}-rom"
       {
         nativeBuildInputs = [
           cc65
@@ -221,21 +227,23 @@ let
       }
       ''
         mkdir "$out"
-        python ${source}/scripts/make-cube.py cube-data.inc | tee "$out/geometry.txt"
-        ca65 -I ${source}/firmware -I . ${source}/firmware/cube-warp.s -l "$out/cube-warp.lst" -o cube.o
-        ld65 -C ${source}/firmware/rom.cfg cube.o -o "$out/cube-warp.bin" -m "$out/cube-warp.map"
-        python - "$out/cube-warp.bin" "$out/cube-warp.hex" <<'PY'
+        python ${source}/scripts/${generator} ${data} | tee "$out/geometry.txt"
+        ca65 -I ${source}/firmware -I . ${source}/firmware/${rom}.s -l "$out/${rom}.lst" -o cube.o
+        ld65 -C ${source}/firmware/rom.cfg cube.o -o "$out/${rom}.bin" -m "$out/${rom}.map"
+        python - "$out/${rom}.bin" "$out/${rom}.hex" <<'PY'
         import sys
         data = open(sys.argv[1], 'rb').read()
         assert len(data) == 32768
         open(sys.argv[2], 'w').write("".join(f'{b:02x}\n' for b in data))
         PY
-        cp cube-data.inc "$out/"
+        cp ${data} "$out/"
       '';
+  cubeRom = makeCubeRom "cube-warp" "make-cube.py" "cube-data.inc";
+  cube3dRom = makeCubeRom "cube-3d" "make-cube-3d.py" "cube-3d-data.inc";
   # The ROM on the whole system. A check runs through the first two turns;
   # the recording runs the whole tour and keeps every frame as a GIF.
-  cubeRun =
-    name: frames: record:
+  makeCubeRun =
+    rom: romBuild: name: frames: record:
     runCommand name
       {
         nativeBuildInputs = [
@@ -248,12 +256,12 @@ let
       ''
         printf '`verilator_config\nlint_off -file "%s"\n' ${cpuHdl}/cpu.v > upstream.vlt
         verilator --cc --exe --build -j 4 -Wall -Wno-DECLFILENAME -Wno-PROCASSINIT \
-          --top-module cb_enhanced_system --prefix Venhanced_system --Mdir obj -GROM_FILE='"cube-warp.hex"' \
+          --top-module cb_enhanced_system --prefix Venhanced_system --Mdir obj -GROM_FILE='"${rom}.hex"' \
           -CFLAGS '-O3 -std=c++17' upstream.vlt ${cpuHdl}/cpu.v ${source}/hardware/enhanced/*.sv ${source}/hardware/memory/*.sv \
           ${source}/hardware/audio/*.sv ${source}/hardware/boards/tang_nano20k/cb_reset_sync.sv \
-          ${source}/hardware/enhanced/system/cb_enhanced_system.sv ${source}/sim/cube-warp-system.cpp \
+          ${source}/hardware/enhanced/system/cb_enhanced_system.sv ${source}/sim/${rom}-system.cpp \
           > compile.log 2>&1 || { tail -100 compile.log; exit 1; }
-        cp ${cubeRom}/cube-warp.hex .
+        cp ${romBuild}/${rom}.hex .
         ./obj/Venhanced_system ${toString frames} frames.raw evidence.json > test.log 2>&1 || { cat test.log; exit 1; }
         cat test.log
         test "$(grep -c '^PASS' test.log)" = 1
@@ -268,17 +276,21 @@ let
               words=struct.unpack_from('<%dH'%(size//2),data,i*size)
               image=Image.new('RGB',(320,204));image.putdata([((w>>8&15)*17,(w>>4&15)*17,(w&15)*17) for w in words])
               frames.append(image.resize((640,408),Image.NEAREST))
-          frames[0].save(sys.argv[2]+'/cube-warp.gif',save_all=True,append_images=frames[1:],duration=17,loop=0)
-          frames[len(frames)//3].save(sys.argv[2]+'/cube-warp.png')
+          frames[0].save(sys.argv[2]+'/${rom}.gif',save_all=True,append_images=frames[1:],duration=17,loop=0)
+          frames[len(frames)//3].save(sys.argv[2]+'/${rom}.png')
           PY
         ''}
         cp compile.log test.log evidence.json "$out/"
         ln -s ${source} "$out/source"
-        ln -s ${cubeRom} "$out/rom"
+        ln -s ${romBuild} "$out/rom"
         verilator --version > "$out/tool-version.txt"
       '';
+  cubeRun = makeCubeRun "cube-warp" cubeRom;
   cubeCheck = cubeRun "srvl-cube-warp-check" 120 false;
   cubeRecording = cubeRun "srvl-cube-warp-recording" 340 true;
+  cube3dRun = makeCubeRun "cube-3d" cube3dRom;
+  cube3dCheck = cube3dRun "srvl-cube-3d-check" 120 false;
+  cube3dRecording = cube3dRun "srvl-cube-3d-recording" 340 true;
   # Circuit Courier's ROM, assembled for this machine, behind the prototype
   # simulator's front end and self-test.
   courierSimulator =
@@ -488,6 +500,9 @@ in
     cubeCheck
     cubeRecording
     cubeRom
+    cube3dCheck
+    cube3dRecording
+    cube3dRom
     courierCheck
     courierFull
     courierSimulator

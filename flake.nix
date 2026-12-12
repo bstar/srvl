@@ -203,6 +203,9 @@
         cube-warp-rom = enhancedSystem.cubeRom;
         cube-warp-check = enhancedSystem.cubeCheck;
         cube-warp-recording = enhancedSystem.cubeRecording;
+        cube-3d-rom = enhancedSystem.cube3dRom;
+        cube-3d-check = enhancedSystem.cube3dCheck;
+        cube-3d-recording = enhancedSystem.cube3dRecording;
         courier-enhanced-sim = enhancedSystem.courierSimulator;
         courier-enhanced-check = enhancedSystem.courierCheck;
         courier-enhanced-full = enhancedSystem.courierFull;
@@ -386,6 +389,7 @@
         tile-warp = enhancedSystem.warpCheck;
         triangle-engine = enhancedSystem.triangleCheck;
         cube-warp = enhancedSystem.cubeCheck;
+        cube-3d = enhancedSystem.cube3dCheck;
         courier-enhanced = enhancedSystem.courierCheck;
         enhanced-board = enhancedSystem.routeCheck;
         tang-system-mapping = tang.systemSizing;
