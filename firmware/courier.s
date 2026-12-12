@@ -24,6 +24,12 @@ SLOT_PACKET  = 1*8
 SLOT_DOCK    = 2*8
 SLOT_ARROW   = 3*8
 SLOT_GUARDS  = 4*8         ; guard n (actor n) uses slot 3+n
+; The arrow stays this far inside the view, clear of a TV's overscan; it
+; shows whenever the objective is not wholly inside the same area.
+ARROW_MIN_X  = 16
+ARROW_MAX_X  = 320-16-16
+ARROW_MIN_Y  = 4
+ARROW_MAX_Y  = VIEW_HEIGHT-16-12
 FLOOR_TILE   = 1
 BORDER_TILE  = 2
 WALL_TILE    = 9
@@ -1470,11 +1476,41 @@ goal_r:        .res ACTORS
     ldy #SLOT_PACKET
     jsr place_sprite
 @arrow:
+    jsr in_arrow_area
     bcc @off_screen
     stz SPRITES+SLOT_ARROW+5
     rts
 @off_screen:
     jmp place_arrow
+.endproc
+
+; Carry set when sx/sy put a sprite wholly inside the arrow's area.
+.proc in_arrow_area
+    lda sx+1
+    beq @x_low
+    cmp #1
+    bne @out
+    lda sx
+    cmp #<(ARROW_MAX_X+1)
+    bcs @out
+    bra @y
+@x_low:
+    lda sx
+    cmp #ARROW_MIN_X
+    bcc @out
+@y:
+    lda sy+1
+    bne @out
+    lda sy
+    cmp #ARROW_MIN_Y
+    bcc @out
+    cmp #ARROW_MAX_Y+1
+    bcs @out
+    sec
+    rts
+@out:
+    clc
+    rts
 .endproc
 
 .proc actor_world       ; X: actor to point_x/point_y
@@ -1572,52 +1608,51 @@ goal_r:        .res ACTORS
 
 ; The objective is off screen: point at it from the edge of the view.
 .proc place_arrow
-    ; X: clamp to 4..300.
+    ; X: clamp to ARROW_MIN_X..ARROW_MAX_X.
     lda sx+1
     bmi @left_edge
+    beq @x_low
+    cmp #1
     bne @right_edge
     lda sx
-    cmp #4
-    bcs @x_store
-@left_edge:
-    lda #4
-    stz SPRITES+SLOT_ARROW+1
-    bra @x_done
-@right_edge:
-    cmp #1
-    bne @x_max
+    cmp #<(ARROW_MAX_X+1)
+    bcs @right_edge
+    sta SPRITES+SLOT_ARROW
+    lda #1
+    sta SPRITES+SLOT_ARROW+1
+    bra @y
+@x_low:
     lda sx
-    cmp #<300
-    bcs @x_max
+    cmp #ARROW_MIN_X
+    bcc @left_edge
     sta SPRITES+SLOT_ARROW
-    lda #1
-    sta SPRITES+SLOT_ARROW+1
-    bra @y
-@x_max:
-    lda #<300
-    sta SPRITES+SLOT_ARROW
-    lda #1
-    sta SPRITES+SLOT_ARROW+1
-    bra @y
-@x_store:
     stz SPRITES+SLOT_ARROW+1
-@x_done:
+    bra @y
+@left_edge:
+    lda #ARROW_MIN_X
     sta SPRITES+SLOT_ARROW
+    stz SPRITES+SLOT_ARROW+1
+    bra @y
+@right_edge:
+    lda #<ARROW_MAX_X
+    sta SPRITES+SLOT_ARROW
+    lda #>ARROW_MAX_X
+    sta SPRITES+SLOT_ARROW+1
 @y:
-    ; Y: clamp to 2..VIEW_HEIGHT-18.
+    ; Y: clamp to ARROW_MIN_Y..ARROW_MAX_Y.
     lda sy+1
     bmi @top
     bne @bottom
     lda sy
-    cmp #VIEW_HEIGHT-18
+    cmp #ARROW_MAX_Y+1
     bcs @bottom
-    cmp #2
+    cmp #ARROW_MIN_Y
     bcs @y_store
 @top:
-    lda #2
+    lda #ARROW_MIN_Y
     bra @y_store
 @bottom:
-    lda #VIEW_HEIGHT-18
+    lda #ARROW_MAX_Y
 @y_store:
     clc
     adc #HUD_HEIGHT

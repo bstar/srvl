@@ -367,14 +367,16 @@ static void check_view(const Console& c,const Maze& maze,const Before& b) {
     // The arrow shows exactly when the objective is out of view, and points at it.
     const unsigned objective=b.score+1;
     const int ox=16+32*int(c.layout_c(objective)),oy=16+32*int(c.layout_r(objective));
-    const bool visible=ox-cam_x>=-15 && ox-cam_x<320 && oy-cam_y>=-15 && oy-cam_y<172;
+    // The arrow keeps a margin from the view's edges, where a TV may crop the
+    // picture, and shows unless the objective is wholly inside that margin.
+    const bool visible=ox-cam_x>=16 && ox-cam_x<=288 && oy-cam_y>=4 && oy-cam_y<=144;
     const auto* arrow=sprite+24;
     if (visible) check(arrow[5]==0,"Arrow shown while the objective is in view");
     else {
         const int flags=1|(ox<b.px?2:0)|(oy<b.py?4:0);
         const int ax=arrow[0]|((arrow[1]&1)<<8);
         check(arrow[5]==flags && arrow[3]>=8 && arrow[3]<=10,"Arrow does not point at the objective");
-        check(ax>=4 && ax<=300 && arrow[2]>=34 && arrow[2]<=32+154,"Arrow left the edge of the view");
+        check(ax>=16 && ax<=288 && arrow[2]>=32+4 && arrow[2]<=32+144,"Arrow left the safe area of the view");
         if (arrow[3]==8) check(std::abs(ox-b.px)>=2*std::abs(oy-b.py) || std::abs(ox-b.px)>=255,"Horizontal arrow for a steep target");
         if (arrow[3]==9) check(std::abs(oy-b.py)>=2*std::abs(ox-b.px),"Vertical arrow for a shallow target");
     }

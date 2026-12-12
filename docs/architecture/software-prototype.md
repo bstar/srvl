@@ -134,8 +134,9 @@ allowed immediately inside a corridor. Diagonal shortcuts and wall crossings
 are impossible for both courier and guards.
 
 Collect five ordered data packets, then reach the delivery dock, before the
-BEAT time. When the next objective is off screen, an arrow at the view's edge
-points toward it. Every attempt draws new positions. All movement, AI,
+BEAT time. When the next objective is off screen, or close enough to an edge
+that a TV might crop it, an arrow points toward it from inside a 16-pixel
+margin of the view. Every attempt draws new positions. All movement, AI,
 collision, jam controls, randomization, map streaming and scoring execute in
 the 65C02 ROM.
 
