@@ -33,7 +33,15 @@
       "PLANE_ENABLE": "0x08", "PLANE0_X_LOW": "0x09", "PLANE0_X_HIGH": "0x0a", "PLANE0_Y": "0x0b",
       "PLANE1_X_LOW": "0x0c", "PLANE1_X_HIGH": "0x0d", "PLANE1_Y": "0x0e",
       "TILE_ADDRESS_LOW": "0x10", "TILE_ADDRESS_HIGH": "0x11",
-      "TILE_DATA0": "0x12", "TILE_DATA1": "0x13", "TILE_DATA2": "0x14", "TILE_DATA3": "0x15"
+      "TILE_DATA0": "0x12", "TILE_DATA1": "0x13", "TILE_DATA2": "0x14", "TILE_DATA3": "0x15",
+      "WARP": "0x40"
+    },
+    "warp": {
+      "description": "Plane-0 perspective warp parameters, 64 bytes from WARP; cb_tile_planes decodes this layout directly.",
+      "fields": { "MODE": 0, "ORIGIN": 1, "SPAN0": 8, "SPAN1": 32 },
+      "span_fields": { "FLAGS": 0, "N0": 4, "DN": 8, "D0": 12, "DD": 16, "K": 20 },
+      "mode_bits": { "ON": 0, "ROWS": 1 },
+      "span_bits": { "ON": 0, "HALF": 1 }
     },
     "status_bits": { "SWAP_PENDING": 0, "ENABLED": 1, "FRONT": 2, "PLANES_PENDING": 3, "UNDERRUN": 6, "OWNERSHIP_FAULT": 7 },
     "control_bits": { "ENABLE": 0, "SWAP": 1, "LATCH_PLANES": 2 },

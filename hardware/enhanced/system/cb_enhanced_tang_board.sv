@@ -38,7 +38,7 @@ module cb_enhanced_tang_board #(
     wire dq_oe, video_de, hsync, vsync;
     wire [11:0] rgb;
     wire [7:0] diagnostic;
-    wire initialized, protocol_fault, ownership_fault, underrun, display_bank;
+    wire initialized, protocol_fault, ownership_fault, underrun, display_bank, warp_late;
     wire [9:0] unused_video_x, unused_video_y;
     wire unused_frame_valid, unused_snapshot_valid, unused_audio_frame_valid, unused_trace_write, unused_trace_sync;
     wire [15:0] unused_trace_address;
@@ -52,7 +52,7 @@ module cb_enhanced_tang_board #(
         .video_x(unused_video_x),.video_y(unused_video_y),.video_frame_valid(unused_frame_valid),
         .diagnostic(diagnostic),.trace_address(unused_trace_address),.trace_data(unused_trace_data),.trace_write(unused_trace_write),.trace_sync(unused_trace_sync),
         .initialized(initialized),.protocol_fault(protocol_fault),
-        .ownership_fault(ownership_fault),.underrun(underrun),.display_bank(display_bank),
+        .ownership_fault(ownership_fault),.underrun(underrun),.display_bank(display_bank),.warp_late(warp_late),
         .buttons(buttons),.audio_clk(audio_ref),.audio_reset(audio_reset),
         .audio_bclk(audio_bclk),.audio_ws(audio_ws),.audio_sd(audio_sd),.audio_frame_strobe(audio_frame_strobe),.audio_frame_valid(unused_audio_frame_valid),
         .audio_enable(audio_enable),.audio_ready(audio_ready),.audio_underrun(audio_underrun),
@@ -68,7 +68,7 @@ module cb_enhanced_tang_board #(
     always @(posedge sys_clk) if(sys_reset) heartbeat<=0; else heartbeat<=heartbeat+1'b1;
     // LEDs: heartbeat, SDRAM ready, a button byte has arrived, frame counter
     // bit, CPU-reported failure, hardware fault.
-    wire fault=protocol_fault || ownership_fault || underrun || pad_error || audio_underrun || (audio_ready && !audio_alive);
+    wire fault=protocol_fault || ownership_fault || underrun || warp_late || pad_error || audio_underrun || (audio_ready && !audio_alive);
     wire _unused_board=display_bank ^ async_reset;
     wire _unused_diagnostic=^diagnostic[4:0];
     assign led_n=~{heartbeat[25],initialized,pad_seen,diagnostic[5],diagnostic==8'he0,fault};

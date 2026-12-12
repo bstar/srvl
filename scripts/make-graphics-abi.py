@@ -41,6 +41,11 @@ asm += [f"VID_CONTROL_{name} = ${1 << number(bit):02x}" for name, bit in video["
 asm += [f"VID_SURFACE{index} = ${value:06x}" for index, value in enumerate(surfaces)]
 tile_memory = {name: number(value) for name, value in video["tile_memory"].items()}
 asm += [f"VID_TILE_{name} = ${value:04x}" for name, value in tile_memory.items()]
+warp = video["warp"]
+asm += [f"VID_WARP_{name} = {number(value)}" for name, value in warp["fields"].items()]
+asm += [f"VID_SPAN_{name} = {number(value)}" for name, value in warp["span_fields"].items()]
+asm += [f"VID_WARP_{name} = ${1 << number(bit):02x}" for name, bit in warp["mode_bits"].items()]
+asm += [f"VID_SPAN_{name} = ${1 << number(bit):02x}" for name, bit in warp["span_bits"].items()]
 io = abi["io"]
 io_base = number(io["base"])
 asm += [f"IO_BASE = ${io_base:04x}"]
@@ -94,6 +99,13 @@ if (video_base & 0xff or video_base == base or len(surfaces) != 2 or bank_step !
 # cb_tile_planes decodes these word addresses directly.
 if tile_memory != {"PATTERNS": 0x0000, "MAP0": 0x1000, "MAP1": 0x1800}:
     raise SystemExit("Tile memory layout differs from the one cb_tile_planes decodes")
+# cb_tile_planes decodes the warp parameters directly; cb_video_control takes 64 bytes from WARP.
+if (number(video["registers"]["WARP"]) != 0x40
+        or {k: number(v) for k, v in warp["fields"].items()} != {"MODE": 0, "ORIGIN": 1, "SPAN0": 8, "SPAN1": 32}
+        or {k: number(v) for k, v in warp["span_fields"].items()} != {"FLAGS": 0, "N0": 4, "DN": 8, "D0": 12, "DD": 16, "K": 20}
+        or {k: number(v) for k, v in warp["mode_bits"].items()} != {"ON": 0, "ROWS": 1}
+        or {k: number(v) for k, v in warp["span_bits"].items()} != {"ON": 0, "HALF": 1}):
+    raise SystemExit("Warp parameter layout differs from the one cb_tile_planes decodes")
 # cb_sound decodes voices as 4-byte groups from offset 0x10.
 voices = [number(io["registers"][f"VOICE{index}"]) for index in range(4)]
 if (io_base & 0xff or io_base in (base, video_base) or voices != [0x10, 0x14, 0x18, 0x1c]

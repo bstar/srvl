@@ -36,6 +36,8 @@ module cb_enhanced_system #(
     output wire [7:0] trace_data,
     output wire trace_write, trace_sync,
     output wire initialized, protocol_fault, ownership_fault, underrun, display_bank,
+    // Sticky: a plane-0 warp line was started before its table was rebuilt.
+    output wire warp_late,
     input wire [7:0] buttons,
     input wire audio_clk, audio_reset,
     output wire audio_bclk, audio_ws, audio_sd, audio_frame_strobe, audio_frame_valid,
@@ -131,12 +133,17 @@ module cb_enhanced_system #(
     wire [1:0] plane_enable;
     wire [8:0] plane_x0, plane_x1, tile_back, tile_front;
     wire [7:0] plane_y0, plane_y1, tile_line;
+    wire warp_write, warp_bank;
+    wire [6:0] warp_address;
+    wire [7:0] warp_data;
     cb_tile_planes planes (.write_clk(memory_clk),.write_enable(tile_write),.write_address(tile_address),.write_data(tile_data),
-        .clk(clk),.reset(reset),.enable(plane_enable),.scroll_x0(plane_x0),.scroll_x1(plane_x1),
+        .warp_write(warp_write),.warp_address(warp_address),.warp_data(warp_data),
+        .clk(clk),.reset(reset),.present(present),.warp_bank(warp_bank),.warp_late(warp_late),.enable(plane_enable),.scroll_x0(plane_x0),.scroll_x1(plane_x1),
         .scroll_y0(plane_y0),.scroll_y1(plane_y1),.start(tile_start),.line(tile_line),
         .valid(tile_valid),.take(tile_take),.back(tile_back),.front(tile_front));
     cb_video_control video_control (.cpu_clk(cpu_clk),.cpu_reset(cpu_reset),
         .tile_write(tile_write),.tile_address(tile_address),.tile_data(tile_data),
+        .warp_write(warp_write),.warp_address(warp_address),.warp_data(warp_data),.warp_bank(warp_bank),
         .plane_enable(plane_enable),.plane_x0(plane_x0),.plane_x1(plane_x1),.plane_y0(plane_y0),.plane_y1(plane_y1),
         .bus_address(address[7:0]),.bus_write_data(write_data),.bus_write(bus_write && select_video),
         .bus_read_data(video_data),.palette_write(palette_write),.palette_index(palette_index),.palette_rgb(palette_rgb),

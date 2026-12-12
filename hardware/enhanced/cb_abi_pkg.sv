@@ -68,6 +68,7 @@ package cb_abi_pkg;
     localparam logic [7:0] VIDEO_REG_TILE_DATA1 = 8'h13;
     localparam logic [7:0] VIDEO_REG_TILE_DATA2 = 8'h14;
     localparam logic [7:0] VIDEO_REG_TILE_DATA3 = 8'h15;
+    localparam logic [7:0] VIDEO_REG_WARP = 8'h40;
     localparam integer VIDEO_STATUS_SWAP_PENDING = 0;
     localparam integer VIDEO_STATUS_ENABLED = 1;
     localparam integer VIDEO_STATUS_FRONT = 2;

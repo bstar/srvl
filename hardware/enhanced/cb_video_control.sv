@@ -20,6 +20,12 @@
 // Pattern words are four bytes (DATA0..DATA3) and map entries two (DATA0,
 // DATA1); writing the last byte of a word stores it and advances the pointer.
 // Plane and tile registers are write-only.
+//
+// Warp parameters: offsets WARP..WARP+63 write bytes of the plane-0 warp
+// parameters (see cb_tile_planes) into the bank not in use. The banks change
+// places with a plane latch, at the same PRESENT, so a latched frame gets the
+// parameters written before the latch. Write them only while no request is
+// pending; afterwards the bank being written is the one that was just shown.
 module cb_video_control (
     input wire cpu_clk, cpu_reset,
     input wire [7:0] bus_address, bus_write_data,
@@ -33,6 +39,9 @@ module cb_video_control (
     output wire tile_write,
     output wire [12:0] tile_address,
     output wire [31:0] tile_data,
+    output wire warp_write,
+    output wire [6:0] warp_address,
+    output wire [7:0] warp_data,
     input wire clk, reset,
     input wire present,
     output wire display_valid,
@@ -40,6 +49,7 @@ module cb_video_control (
     output reg [1:0] plane_enable,
     output reg [8:0] plane_x0, plane_x1,
     output reg [7:0] plane_y0, plane_y1,
+    output reg warp_bank,
     input wire surface_write,
     input wire [22:0] surface_write_address,
     input wire underrun,
@@ -49,7 +59,7 @@ module cb_video_control (
     localparam [22:0] SURFACE_BASE=cb_abi_pkg::SURFACE_BASE;
 
     // CPU domain.
-    reg enable, request, request_seen, request_swap, request_planes, front, frame_seen;
+    reg enable, request, request_seen, request_swap, request_planes, front, frame_seen, warp_front;
     reg [7:0] frames, index, low;
     // Staged values are free to change; the held copy is what crosses.
     reg [1:0] staged_enable, held_enable;
@@ -72,6 +82,9 @@ module cb_video_control (
     assign tile_write=bus_write && !cpu_reset &&
         bus_address==(tile_map ? cb_abi_pkg::VIDEO_REG_TILE_DATA1:cb_abi_pkg::VIDEO_REG_TILE_DATA3);
     assign tile_address=tile_pointer;
+    assign warp_write=bus_write && !cpu_reset && bus_address[7:6]==cb_abi_pkg::VIDEO_REG_WARP[7:6];
+    assign warp_address={!warp_front,bus_address[5:0]};
+    assign warp_data=bus_write_data;
     assign tile_data=tile_map ? {16'b0,bus_write_data,tile_byte0}:{bus_write_data,tile_byte2,tile_byte1,tile_byte0};
     always @* begin
         bus_read_data=0;
@@ -92,7 +105,7 @@ module cb_video_control (
     end
     always @(posedge cpu_clk) begin
         if(cpu_reset) begin
-            enable<=0; request<=0; request_seen<=0; request_swap<=0; request_planes<=0; front<=0; frame_seen<=0;
+            enable<=0; request<=0; request_seen<=0; request_swap<=0; request_planes<=0; front<=0; frame_seen<=0; warp_front<=0;
             frames<=0; index<=0; low<=0;
             staged_enable<=0; staged_x0<=0; staged_x1<=0; staged_y0<=0; staged_y1<=0;
             held_enable<=0; held_x0<=0; held_x1<=0; held_y0<=0; held_y1<=0;
@@ -107,6 +120,7 @@ module cb_video_control (
             if(ack_sync!=request_seen) begin
                 request_seen<=ack_sync;
                 if(request_swap) front<=!front;
+                if(request_planes) warp_front<=!warp_front;
             end
             if(frame_sync!=frame_seen) begin frame_seen<=frame_sync; frames<=frames+1'b1; end
             if(bus_write) case(bus_address)
@@ -153,7 +167,7 @@ module cb_video_control (
     always @(posedge clk) begin
         if(reset) begin
             request_meta<=0; request_sync<=0; enable_meta<=0; enable_sync<=0;
-            taken<=0; frame_toggle<=0; display_bank<=0; ownership_fault<=0;
+            taken<=0; frame_toggle<=0; display_bank<=0; ownership_fault<=0; warp_bank<=0;
             plane_enable<=0; plane_x0<=0; plane_x1<=0; plane_y0<=0; plane_y1<=0;
         end else begin
             request_meta<=request; request_sync<=request_meta;
@@ -164,6 +178,7 @@ module cb_video_control (
                     taken<=request_sync;
                     if(request_swap) display_bank<=!display_bank;
                     if(request_planes) begin
+                        warp_bank<=!warp_bank;
                         plane_enable<=held_enable; plane_x0<=held_x0; plane_x1<=held_x1;
                         plane_y0<=held_y0; plane_y1<=held_y1;
                     end

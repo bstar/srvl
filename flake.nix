@@ -198,6 +198,7 @@
         enhanced-system-check = enhancedSystem.systemCheck;
         sound-check = enhancedSystem.soundCheck;
         io-timer-check = enhancedSystem.timerCheck;
+        tile-warp-check = enhancedSystem.warpCheck;
         courier-enhanced-sim = enhancedSystem.courierSimulator;
         courier-enhanced-check = enhancedSystem.courierCheck;
         courier-enhanced-full = enhancedSystem.courierFull;
@@ -378,6 +379,7 @@
         enhanced-system = enhancedSystem.systemCheck;
         sound = enhancedSystem.soundCheck;
         io-timer = enhancedSystem.timerCheck;
+        tile-warp = enhancedSystem.warpCheck;
         courier-enhanced = enhancedSystem.courierCheck;
         enhanced-board = enhancedSystem.routeCheck;
         tang-system-mapping = tang.systemSizing;
