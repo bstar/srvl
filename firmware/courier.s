@@ -65,6 +65,8 @@ actor_yh:      .res ACTORS ; $2b
 layout_c:      .res PACKETS+2 ; $36 spawn, the packets in order, then the dock
 layout_r:      .res PACKETS+2 ; $3d
 deadline:      .res 3 ; $44 route-dependent qualifying time in milliseconds
+music_track:   .res 1 ; $47 the piece playing, or $ff before the first
+hurry:         .res 1 ; $48 nonzero when the deadline is under 15 s away
 ; Everything below may move.
 act_c:         .res ACTORS ; junction an actor left or stands on
 act_r:         .res ACTORS
@@ -102,6 +104,12 @@ row_count:     .res 1
 near_limit:    .res 1
 speed:         .res 1
 sound_timer:   .res 1
+music_ptr:     .res 2
+music_tempo:   .res 2
+music_acc:     .res 2
+music_accel:   .res 1
+music_kick:    .res 1
+music_pitch:   .res 1
 rng:           .res 2
 route_length:  .res 2
 bfs_c:         .res 1
@@ -139,9 +147,17 @@ queue_c:       .res 256
 queue_r:       .res 256
 goal_c:        .res ACTORS ; where each roaming guard is heading
 goal_r:        .res ACTORS
+; Music voices 0-2 (sound voice 3 is the effects voice).
+voice_lo:      .res 3 ; stream position
+voice_hi:      .res 3
+voice_wait:    .res 3 ; ticks left on the current event; 0 once ended
+voice_inst:    .res 3
+voice_volume:  .res 3
+voice_env:     .res 3 ; frames to the next volume step
 
 .assert state = $00, lderror, "self-test block moved"
 .assert deadline = $44, lderror, "self-test block moved"
+.assert hurry = $48, lderror, "self-test block moved"
 .assert level_masks = $0200, lderror, "self-test reads the maze at $0200"
 .assert level_dist = level_masks + $200, lderror, "locate assumes the distances follow the maze"
 
@@ -210,6 +226,8 @@ goal_r:        .res ACTORS
     jsr draw_title
     stz state
     jsr report_state
+    lda #$ff
+    sta music_track
     lda #1
     sta VIDEO
     sta IRQ_PENDING
@@ -384,8 +402,7 @@ goal_r:        .res ACTORS
     stz jam_cooldown
     stz score
     stz sound_timer
-    stz TONE_L+3
-    stz TONE_R+3
+    stz VOICE3+3
     ldx level
     lda level_colors_lo,x
     sta PALETTE+6
@@ -459,6 +476,7 @@ goal_r:        .res ACTORS
 
 .proc frame_update
     jsr advance_sound
+    jsr update_music
     lda BUTTONS
     sta joy
     lda previous_joy
@@ -2088,6 +2106,27 @@ goal_r:        .res ACTORS
     sec
     rts
 @safe:
+    ; Hurry the music once less than 15 seconds remain.
+    stz hurry
+    sec
+    lda deadline
+    sbc time_work
+    sta temp
+    lda deadline+1
+    sbc time_work+1
+    tax
+    lda deadline+2
+    sbc time_work+2
+    bne @calm
+    cpx #>15000
+    bcc @hurry
+    bne @calm
+    lda temp
+    cmp #<15000
+    bcs @calm
+@hurry:
+    inc hurry
+@calm:
     clc
     rts
 .endproc
@@ -2198,21 +2237,250 @@ clock_timers:  .byte 0,4
     rts
 .endproc
 
+; ---- Music ----
+; Three voices play public-domain pieces from music-data.inc (see
+; scripts/make-music.py for the stream format). Each frame adds the tempo to
+; a 16-bit accumulator; a carry is one tick, a 32nd note. Volumes decay per
+; frame. The piece follows the game: the title, one per circuit, and a
+; jingle for a cleared circuit or a lost link.
+OP_REST = $60
+OP_INSTRUMENT = $61
+OP_LOOP = $62
+OP_END = $63
+OP_HOLD = $64
+
+.proc update_music
+    lda state
+    cmp #1
+    beq @playing
+    stz hurry
+    tax
+    lda state_tracks,x
+    bra @chosen
+@playing:
+    lda level
+    inc a
+@chosen:
+    cmp music_track
+    beq @run
+    jsr start_music
+@run:
+    ; One tick when the accumulator carries; a quarter faster in a hurry.
+    lda music_tempo
+    ldx music_tempo+1
+    ldy hurry
+    beq @add
+    lda music_tempo+1
+    lsr a
+    lsr a
+    clc
+    adc music_tempo+1
+    tax
+    lda music_tempo
+@add:
+    clc
+    adc music_acc
+    sta music_acc
+    txa
+    adc music_acc+1
+    sta music_acc+1
+    lda music_kick
+    stz music_kick
+    bcs @tick
+    beq @envelopes
+@tick:
+    ldx #2
+@voice:
+    lda voice_wait,x
+    beq @next
+    dec voice_wait,x
+    bne @next
+    jsr voice_events
+@next:
+    dex
+    bpl @voice
+@envelopes:
+    ldx #2
+@envelope:
+    lda voice_wait,x
+    beq @skip
+    ldy voice_inst,x
+    lda music_inst_decay,y
+    beq @skip
+    dec voice_env,x
+    bne @skip
+    sta voice_env,x
+    lda voice_volume,x
+    cmp music_inst_floor,y
+    beq @skip
+    bcc @skip
+    dec voice_volume,x
+    ldy voice_reg,x
+    lda voice_volume,x
+    sta VOICE0+2,y
+@skip:
+    dex
+    bpl @envelope
+    rts
+.endproc
+
+.proc start_music         ; A: track
+    sta music_track
+    tax
+    lda music_track_lo,x
+    sta music_ptr
+    lda music_track_hi,x
+    sta music_ptr+1
+    ldy #0
+    lda (music_ptr),y
+    sta music_tempo
+    iny
+    lda (music_ptr),y
+    sta music_tempo+1
+    iny
+    lda (music_ptr),y
+    sta music_accel
+    ldx #0
+@voice:
+    iny
+    lda (music_ptr),y
+    sta voice_lo,x
+    iny
+    lda (music_ptr),y
+    sta voice_hi,x
+    lda #1
+    sta voice_wait,x
+    stz voice_inst,x
+    phy
+    ldy voice_reg,x
+    lda #0
+    sta VOICE0+3,y
+    ply
+    inx
+    cpx #3
+    bne @voice
+    stz music_acc
+    stz music_acc+1
+    lda #1
+    sta music_kick
+    rts
+.endproc
+
+; X: voice. Read events up to the next note or rest; X is preserved.
+.proc voice_events
+    lda voice_lo,x
+    sta music_ptr
+    lda voice_hi,x
+    sta music_ptr+1
+    ldy #0
+@event:
+    lda (music_ptr),y
+    iny
+    cmp #OP_REST
+    bcc @note
+    beq @rest
+    cmp #OP_INSTRUMENT
+    beq @instrument
+    cmp #OP_LOOP
+    beq @loop
+    cmp #OP_HOLD
+    beq @hold
+    ; OP_END: silence the voice and stop reading it.
+    stz voice_wait,x
+    ldy voice_reg,x
+    lda #0
+    sta VOICE0+3,y
+    rts
+@instrument:
+    lda (music_ptr),y
+    iny
+    sta voice_inst,x
+    bra @event
+@loop:
+    lda (music_ptr),y
+    pha
+    iny
+    lda (music_ptr),y
+    sta music_ptr+1
+    pla
+    sta music_ptr
+    ldy #0
+    ; Pieces that speed up do so once a pass, counted on voice 0.
+    cpx #0
+    bne @event
+    lda music_tempo+1
+    cmp #MUSIC_TEMPO_CAP
+    bcs @event
+    clc
+    adc music_accel
+    sta music_tempo+1
+    bra @event
+@hold:
+    lda (music_ptr),y
+    iny
+    sta voice_wait,x
+    bra @save
+@rest:
+    lda (music_ptr),y
+    iny
+    sta voice_wait,x
+    phy
+    ldy voice_reg,x
+    lda #0
+    sta VOICE0+3,y
+    ply
+    bra @save
+@note:
+    sta music_pitch
+    lda (music_ptr),y
+    iny
+    sta voice_wait,x
+    phy
+    ; Pitch, then the instrument's attack: volume, decay timer and duty.
+    ldy music_pitch
+    lda music_step_lo,y
+    pha
+    lda music_step_hi,y
+    ldy voice_reg,x
+    sta VOICE0+1,y
+    pla
+    sta VOICE0,y
+    phx
+    lda voice_inst,x
+    tax
+    lda music_inst_control,x
+    sta VOICE0+3,y
+    lda music_inst_decay,x
+    sta music_pitch         ; free again: it holds the decay from here
+    lda music_inst_volume,x
+    plx
+    sta voice_volume,x
+    sta VOICE0+2,y
+    lda music_pitch
+    sta voice_env,x
+    ply
+@save:
+    tya
+    clc
+    adc music_ptr
+    sta voice_lo,x
+    lda music_ptr+1
+    adc #0
+    sta voice_hi,x
+    rts
+.endproc
+
 ; ---- Sound and reporting ----
 
 .proc play_sound
     lda note_lo,x
-    sta TONE_L
-    sta TONE_R
+    sta VOICE3
     lda note_hi,x
-    sta TONE_L+1
-    sta TONE_R+1
-    lda #6
-    sta TONE_L+2
-    sta TONE_R+2
+    sta VOICE3+1
+    lda #9
+    sta VOICE3+2
     lda #1
-    sta TONE_L+3
-    sta TONE_R+3
+    sta VOICE3+3
     lda #8
     cpx #3
     bcc @duration
@@ -2227,8 +2495,7 @@ clock_timers:  .byte 0,4
     beq @done
     dec sound_timer
     bne @done
-    stz TONE_L+3
-    stz TONE_R+3
+    stz VOICE3+3
 @done:
     rts
 .endproc
@@ -2326,6 +2593,8 @@ digit_columns: .byte 8,9,11,12,14,15
 time_units_lo:  .byte <600000,<60000,<10000,<1000,<100,<10
 time_units_mid: .byte >600000,>60000,>10000,>1000,>100,>10
 time_units_hi:  .byte (600000>>16),(60000>>16),0,0,0,0
+voice_reg:    .byte 0,8,16
+state_tracks: .byte TRACK_ENTERTAINER,0,TRACK_ODE,TRACK_FUNERAL
 note_lo:      .byte <1396,<1759,<2092,<2793,<347
 note_hi:      .byte >1396,>1759,>2092,>2793,>347
 ; RGB444, little-endian per entry.
@@ -2333,6 +2602,7 @@ colors: .word $012,$001,$245,$277,$7ec,$fe9,$f94,$e67
         .word $a7b,$37b,$234,$acd,$467,$ca6,$fbc,$efe
 
 .include "level-data.inc"
+.include "music-data.inc"
 
 .segment "VECTORS"
     .word nmi_handler, reset, irq_handler

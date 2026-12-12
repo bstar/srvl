@@ -395,7 +395,20 @@ static void self_test(Application& app,const fs::path& out,bool brief=false) {
         held=bits;
     };
     std::vector<int16_t> captured_audio;
-    unsigned views_checked=0,arrows_seen=0;uint64_t peak=0;
+    unsigned views_checked=0,arrows_seen=0,hurried=0;uint64_t peak=0;
+    // Title, then one piece per circuit, Ode to Joy on a clear and the
+    // funeral march on a lost link (firmware/music-data.inc).
+    auto expected_track=[&](unsigned state) { return state==0 ? 0u:state==1 ? c.level()+1:state==2 ? 5u:6u; };
+    auto displayed_clock=[&](unsigned row,unsigned column) {
+        auto at=[&](unsigned n) { return c.hud(row,column+n); };
+        check(at(2)==':' && at(5)=='.',"Timer is not MM:SS.mmm");
+        auto digit=[&](unsigned n) {
+            check(at(n)>='0' && at(n)<='9',"Invalid timer digit");
+            return unsigned(at(n)-'0');
+        };
+        return (digit(0)*10+digit(1))*60000+(digit(3)*10+digit(4))*1000+
+               digit(6)*100+digit(7)*10+digit(8);
+    };
     auto frames=[&](unsigned n,uint8_t bits=0) {
         controls(bits);
         for (unsigned i=0;i<n;++i) {
@@ -432,6 +445,17 @@ static void self_test(Application& app,const fs::path& out,bool brief=false) {
                 if (c.writes[Console::sprites_base+29]) ++arrows_seen;
             }
             check(c.diagnostic()!=0xee,"CPU-executed RAM/ROM/unmapped bus test failed");
+            // The player picks its piece from the state at the start of the
+            // frame, so a frame that changes state may still play the old one.
+            check(c.music_track()==expected_track(c.state()) || c.music_track()==expected_track(previous_state),
+                  "Music track "+std::to_string(c.music_track())+" does not match game state "+std::to_string(c.state()));
+            if (previous_state==1 && c.state()==1) {
+                // The HUD clock is at most two frames behind the timer.
+                const int remaining=int(c.deadline())-int(displayed_clock(2,8));
+                if (remaining>15100) check(!c.hurry(),"Music hurried with more than 15 s left");
+                if (remaining<14900) check(c.hurry(),"Music did not hurry in the last 15 s");
+                hurried+=c.hurry();
+            } else check(!c.hurry(),"Music hurried outside play");
             c.check_frame();
             captured_audio.insert(captured_audio.end(),c.audio.begin(),c.audio.end());
         }
@@ -440,16 +464,6 @@ static void self_test(Application& app,const fs::path& out,bool brief=false) {
         for (unsigned i=0;i<60 && !(c.diagnostic()&0x80);++i) frames(1);
         check(c.diagnostic()==0x80,"ROM did not boot to title/zero score");
         frames(2);
-    };
-    auto displayed_clock=[&](unsigned row,unsigned column) {
-        auto at=[&](unsigned n) { return c.hud(row,column+n); };
-        check(at(2)==':' && at(5)=='.',"Timer is not MM:SS.mmm");
-        auto digit=[&](unsigned n) {
-            check(at(n)>='0' && at(n)<='9',"Invalid timer digit");
-            return unsigned(at(n)-'0');
-        };
-        return (digit(0)*10+digit(1))*60000+(digit(3)*10+digit(4))*1000+
-               digit(6)*100+digit(7)*10+digit(8);
     };
     auto clock_ms=[&](unsigned column) { return displayed_clock(2,column); };
     auto start=[&](unsigned expected_level=0) {
@@ -468,6 +482,16 @@ static void self_test(Application& app,const fs::path& out,bool brief=false) {
     };
     ready();
     check(c.opcode_fetches>1000 && c.bus_writes>4000,"Boot did not exercise the HDL CPU and bus");
+    // The title plays its piece on all three music voices, not the effects voice.
+    auto music_notes=[&] { return std::array<unsigned,4>(c.note_ons); };
+    {
+        const auto before=music_notes();
+        frames(240);
+        for (unsigned v=0;v<3;++v)
+            check(c.note_ons[v]-before[v]>=4,"Title music voice "+std::to_string(v)+" played too few notes");
+        check(c.note_ons[3]==before[3],"The title played a sound effect");
+        check(c.music_track()==0,"The title is not playing its piece");
+    }
     const auto non_background=std::count_if(c.pixels.begin(),c.pixels.end(),[](uint32_t p) { return (p&0xffffff)!=0x001122; });
     check(non_background>2000,"Boot framebuffer lacks the ROM-drawn display");
     c.screenshot((out/"title.ppm").string());
@@ -592,6 +616,7 @@ static void self_test(Application& app,const fs::path& out,bool brief=false) {
     unsigned prior_total=0; // frozen on the result screen before each attempt
     for (unsigned stage=0;stage<4;++stage) {
         bool cleared=false;
+        const auto stage_notes=music_notes();
         for (unsigned attempt=0;attempt<6 && !cleared;++attempt) {
             Maze maze(c);MazeDriver driver;
             edges[stage]=maze.edges();
@@ -639,6 +664,9 @@ static void self_test(Application& app,const fs::path& out,bool brief=false) {
                      <<" junctions, "<<c.enemies()<<" guards\n"<<std::flush;
             const auto frozen=clock_ms(25);frames(20);
             check(clock_ms(25)==frozen,"Between-level menu advanced score");
+            for (unsigned v=0;v<3;++v)
+                check(c.note_ons[v]-stage_notes[v]>=20,"Circuit "+std::to_string(stage+1)+" music voice "+std::to_string(v)+" played too few notes");
+            check(c.note_ons[3]-stage_notes[3]>=6,"Circuit "+std::to_string(stage+1)+" played too few sound effects");
             cleared=true;
         }
         check(cleared,"Could not qualify circuit "+std::to_string(stage+1)+" within six real attempts");
@@ -649,7 +677,7 @@ static void self_test(Application& app,const fs::path& out,bool brief=false) {
     check(arrows_seen>100,"The arrow never pointed at an objective out of view");
     frames(2);c.screenshot((out/"campaign-complete.ppm").string());
     std::cout<<"Campaign completed with "<<failures<<" failed attempts, "<<jams<<" jam pulses, "
-             <<views_checked<<" frames of view checked, "<<arrows_seen<<" with the arrow; busiest frame "<<peak<<" instructions\n"<<std::flush;
+             <<views_checked<<" frames of view checked, "<<arrows_seen<<" with the arrow, "<<hurried<<" with hurried music; busiest frame "<<peak<<" instructions\n"<<std::flush;
     start();
     check(clock_ms(8)<100 && clock_ms(25)<100,"Campaign replay did not reset clocks");
     std::array<unsigned,2> audible{};
@@ -664,7 +692,7 @@ static void self_test(Application& app,const fs::path& out,bool brief=false) {
     reset();
     check(c.state()==0 && c.score()==0,"Hardware reset did not reboot the original ROM");
     write_load(c,out);
-    std::cout<<"PASS: CPU boot/bus checks, SDL pixels/input/focus/pause/reset, movement/slow mode, guard contact/speed limit, braided 32x12 mazes, rails/walls/buffered turns/reversals, scrolling camera/streamed map/status bar/sprite placement, objective arrow, jam freeze, four-to-ten guards, randomized qualified five-packet routes, frozen menus/retry penalty, cumulative score/progression/replay and stereo audio\n";
+    std::cout<<"PASS: CPU boot/bus checks, SDL pixels/input/focus/pause/reset, movement/slow mode, guard contact/speed limit, braided 32x12 mazes, rails/walls/buffered turns/reversals, scrolling camera/streamed map/status bar/sprite placement, objective arrow, jam freeze, four-to-ten guards, randomized qualified five-packet routes, frozen menus/retry penalty, cumulative score/progression/replay, music that follows the game and a four-voice mix\n";
 }
 
 int main(int argc,char** argv) {

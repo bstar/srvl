@@ -122,6 +122,31 @@ The desktop frontend samples the actual outputs every 131 master clocks, giving
 48,000 stereo pairs/second, exactly 800 pairs/frame. Host audio playback and logical hardware clocks remain
 distinct; benchmarks measure whether this host can keep up in real time.
 
+## Music
+
+Circuit Courier plays music on voices 0–2 and keeps voice 3 for its sound
+effects. Every piece is a public-domain composition, arranged by hand for
+three square waves in `scripts/make-music.py`; no MIDI files or other people's
+arrangements are used. The script checks every bar's length, compiles the
+pieces to `firmware/music-data.inc` (the Nix ROM build regenerates and compares
+it), and with `--wav DIR` renders each piece the way the console plays it.
+
+| When | Piece |
+|---|---|
+| Title | Joplin, *The Entertainer* |
+| Circuit 1 | Mozart, *Rondo alla Turca* |
+| Circuit 2 | Bach, *Jesu, Joy of Man's Desiring* |
+| Circuit 3 | Rossini, *William Tell* overture, final gallop |
+| Circuit 4 | Grieg, *In the Hall of the Mountain King*; faster on every pass |
+| Circuit cleared | Beethoven, *Ode to Joy* |
+| Link lost or too slow | Chopin, *Funeral March* |
+
+The player runs once a frame. It adds the piece's tempo to a 16-bit
+accumulator, and each carry is one tick, a 32nd note; with under 15 seconds
+left before the BEAT time the tempo rises by a quarter. Each voice reads a byte
+stream of notes, rests, instrument changes and a loop point. An instrument
+sets the duty cycle, attack volume and a per-frame volume decay.
+
 ## ROM maze gameplay
 
 Each Circuit Courier circuit is a 32×12 junction maze, about four screens wide
@@ -233,6 +258,7 @@ game checks verify formatted times, one-second drift, frozen menus, retries,
 accumulation, connected layouts, rail/wall/turn invariants, jam freeze, increasing
 guard counts, randomized placements, graph-based qualification, all four clears
 and campaign replay. On every frame of play they also check the camera, scroll
-registers, every visible map cell, sprite placement and the objective arrow, and
-that the ROM finished its update in time; the busiest frame uses about three
+registers, every visible map cell, sprite placement and the objective arrow,
+that the music matches the game state and hurries only in the last 15 seconds,
+and that the ROM finished its update in time; the busiest frame uses about three
 quarters of the CPU's budget.
