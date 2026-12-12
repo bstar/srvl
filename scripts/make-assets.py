@@ -87,13 +87,45 @@ def sprite_pixel(kind, x, y):
     return 0
 
 
+def arrow_core(kind, x, y):
+    """Pointer arrows for off-screen targets: 8 points right, 9 down and 10
+    down-right; the game flips them for the other directions."""
+    cx, cy = x - 7.5, y - 7.5
+    if kind == 8:
+        u, v = cx, cy
+    elif kind == 9:
+        u, v = cy, cx
+    else:
+        u, v = (cx + cy) * 0.7071, (cy - cx) * 0.7071
+    shaft = -6.0 <= u <= 0.5 and abs(v) <= 1.6
+    head = 0.0 <= u <= 6.5 and abs(v) <= (6.5 - u) * 0.95 + 0.3
+    return shaft or head
+
+
+def arrow_pixel(kind, x, y):
+    if arrow_core(kind, x, y):
+        return 2
+    if any(arrow_core(kind, x + dx, y + dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+        return 1
+    return 0
+
+
+def pattern_pixel(kind, x, y):
+    """Patterns 0-7 are the game's actors, 8-10 the arrows, 11-15 blank."""
+    if kind < 8:
+        return sprite_pixel(kind, x, y)
+    if kind < 11:
+        return arrow_pixel(kind, x, y)
+    return 0
+
+
 def write_assets(dest):
     dest.mkdir(parents=True, exist_ok=True)
     (dest / "font.hex").write_text("".join(f"{row:02x}\n" for row in font_rows()))
     sprites = []
-    for kind in range(8):
+    for kind in range(16):
         for y in range(16):
-            sprites.append(sum(sprite_pixel(kind,x,y) << (2*x) for x in range(16)))
+            sprites.append(sum(pattern_pixel(kind,x,y) << (2*x) for x in range(16)))
     (dest / "sprites.hex").write_text("".join(f"{row:08x}\n" for row in sprites))
 
 

@@ -281,7 +281,7 @@
   "bitstream_packaged": true,
   "physical_testing": false,
   "source_sha256": {
-    "firmware/courier.s": "426f9737a015cae5d7488cea9e744d87381bdb08119dca2941976ef78b86e19e",
+    "firmware/courier-classic.s": "44ee58a1397e0b00815b0548509540f590a1c9746a01a762efb98e4de76ab423",
     "firmware/courier-enhanced.s": "83afa3cebefdaabee9b9f77db187601c77fd8502849f6846a15e4a758dd7bf80",
     "firmware/courier-enhanced.inc": "ce3b0d706efe3c0508663efc2b6adcc5153f390f184f9f80b5bb01aef2fbc5fa",
     "firmware/courier-enhanced-zp.inc": "e801e5751179b8ce9f32b8fbef30fa3364c053989cf1986b893c934c556c89e4",
@@ -301,18 +301,20 @@
     "hardware/enhanced/system/cb_enhanced_system.sv": "10d2c8bdd28d817f52fc28a6cf22dc83729941d82f840f27addf6b145f8ba3c1",
     "hardware/memory/cb_graphics_arbiter.sv": "1bfb30c0e4f13e30c73da5257d0d3039e350528f9fe8c08edf88fbc949264885",
     "hardware/memory/cb_graphics_sdram.sv": "9c83bd17adb97c0bca767ea1fc5bbc193fec6b6d2297049a945cf9ca4046b20c",
-    "nix/enhanced-system.nix": "487d897a5d71e60edbdc407e24b6bd16041ee5f1b6bb1c4d4f65d0cef4a4d2bc",
-    "nix/software.nix": "62f17a9c5e6d9bb651b5b0dfb9d1ac1dd379524c733a58d675ae35b6b8dc6485",
-    "scripts/build-rom.py": "449d7c041542f0a47d73f7a6f4109248ad26e8c471c06398645af04c8365afe7",
-    "scripts/make-assets.py": "b32e894679bc8fa893075a9c29e0f35427584cb54cdfc6541f0fa9610a65b622",
+    "nix/enhanced-system.nix": "2fa9b4b8bdc1051a393bf942677f15496d485870b7d24d5b0847ba00a45085ae",
+    "nix/software.nix": "a38b3b49aa79f586f2ddfc22fbe74303dd9d3faf410073e758fbcb2123838eae",
+    "scripts/build-rom.py": "abe8bbbc309372ce1c65105b3c74b367b6a2edcde2226b01a6606cb28ed043db",
+    "scripts/make-assets.py": "2dec916e8c6d90e448932e3862c7517e178b066442ea0766c7c2ece92fc51d04",
     "scripts/make-graphics-abi.py": "c17d6eb0f5ca53c0cf90ceb53dad5a1f66db5beb76dafde8a103f5b34833b40c",
-    "sim/main.cpp": "30afbbb20745dcbea5e83f48b6d1f1a019e7a4ac6bc3a36d8bb65feeaa42e688",
-    "sim/machine.hpp": "f8d9aee3162ab56d93ed0890bdaae3de70cd25538cbf50cea3b611d7b238e352",
-    "sim/courier-enhanced-machine.hpp": "9b4d4018fc554472591ee4346934978b14491114786b9be7d6854934042764f3",
+    "sim/main-classic.cpp": "a5ea882aa88803e5baacb48b6ea13e8af07b2d94c5c14c6d622ad8b9f9e2b29f",
+    "sim/machine.hpp": "0cf6b4274d6ff84d0e3f90e94e96252e123fa3aa70e399a8881e5ab3760a3179",
+    "sim/courier-enhanced-machine.hpp": "7ae1f3b692061207ed231e5c209c5d328acbec2acc0f56f6575547f0b2149e13",
     "sim/io-timer.cpp": "00c51898d24fe26253a79bf624452f198445189f07e5650bf3654d991bce016a",
     "sim/sdram-model.hpp": "4be149d3921143653969221cf71a3741d18ad4a1dfe4c4971b24c67d2ff69cf6",
     "sim/audio-model.hpp": "347d03d9a938d7d20482c3bc8c8464a25ffd83b83e8311da17568f5faa5b24f9",
-    "sim/i2s-decoder.hpp": "ec8bcbb63f4578a3ae89fe6b8c2895a53db9d96155447a69aaadbc34c06f6f61"
+    "sim/i2s-decoder.hpp": "ec8bcbb63f4578a3ae89fe6b8c2895a53db9d96155447a69aaadbc34c06f6f61",
+    "firmware/maze-data.inc": "740dffb1ab1d257c5ec0e50798d3e2a0fc60e2992002833b68ffd70b0066b477",
+    "firmware/srvl.inc": "81e09e8445c55be88a0126e7f768472bd0b9a09759606206a3a1284f2cce5122"
   },
   "media_sha256": {
     "docs/images/courier-enhanced.png": "ff8a63cab749bbdcbfcef90695c25e7d35d3af3da6ac5be7d1ec7f2f2f493757"

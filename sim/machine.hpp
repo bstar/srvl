@@ -14,14 +14,14 @@ public:
     static constexpr unsigned width=320, height=204, clocks_per_frame=400*262;
     static constexpr unsigned clock_hz=clocks_per_frame*60;
     // Where the game's screen tables are on this machine.
-    static constexpr unsigned tiles_base=0x2000, sprites_base=0x4100;
+    static constexpr unsigned tiles_base=0x2000, hud_base=0x3000, sprites_base=0x4100;
     static constexpr const char* name="prototype";
     VerilatedContext context;
     Vsrvl_soc model{&context};
     std::array<uint32_t,width*height> pixels{};
     std::array<uint8_t,65536> writes{}; // Bus observation only, never feeds the CPU.
     std::vector<int16_t> audio;
-    uint64_t clocks=0, opcode_fetches=0, bus_writes=0;
+    uint64_t clocks=0, opcode_fetches=0, bus_writes=0, sleeps=0;
     unsigned audio_divider=0;
 
     Console() { reset(); }
@@ -29,6 +29,7 @@ public:
         model.clk=0; model.eval();
         if (model.trace_write) {
             writes[model.trace_address]=model.trace_data;
+            if (model.trace_address==0x4027 && (model.trace_data&1)) ++sleeps;
             ++bus_writes;
         }
         if (model.trace_sync) ++opcode_fetches;
@@ -70,15 +71,27 @@ public:
         for (unsigned offset=0;offset<4;++offset)
             if (writes[0x4300+offset]!=writes[0x4308+offset]) throw std::runtime_error("ROM did not configure both stereo voices");
     }
-    unsigned player_x() const { return writes[0x4100] | ((writes[0x4101]&1u)<<8); }
-    unsigned player_y() const { return writes[0x4102]; }
-    unsigned enemy_x(unsigned i=0) const { return writes[0x4110+i*8] | ((writes[0x4111+i*8]&1u)<<8); }
-    unsigned enemy_y(unsigned i=0) const { return writes[0x4112+i*8]; }
-    unsigned enemies() const { const auto n=writes[0x2000+10];return n>='2' && n<='5'?n-'0':0; }
-    bool jammed() const { return writes[0x4114]==11; }
-    unsigned score() const { return (model.diagnostic>>4)&3; }
+    // The game keeps its test-visible state at fixed zero-page addresses and
+    // the current maze at $0200; see firmware/courier.s.
+    unsigned word(unsigned lo,unsigned hi) const { return writes[lo] | (unsigned(writes[hi])<<8); }
+    unsigned actor_x(unsigned i) const { return word(0x0a+i,0x15+i); }
+    unsigned actor_y(unsigned i) const { return word(0x20+i,0x2b+i); }
+    unsigned player_x() const { return actor_x(0); }
+    unsigned player_y() const { return actor_y(0); }
+    unsigned enemy_x(unsigned i=0) const { return actor_x(i+1); }
+    unsigned enemy_y(unsigned i=0) const { return actor_y(i+1); }
+    unsigned enemies() const { return writes[0x03]; }
+    bool jammed() const { return writes[0x04]!=0; }
+    unsigned cam_x() const { return word(0x06,0x07); }
+    unsigned cam_y() const { return word(0x08,0x09); }
+    unsigned layout_c(unsigned i) const { return writes[0x36+i]; }
+    unsigned layout_r(unsigned i) const { return writes[0x3d+i]; }
+    unsigned deadline() const { return writes[0x44] | (unsigned(writes[0x45])<<8) | (unsigned(writes[0x46])<<16); }
+    uint8_t mask(unsigned col,unsigned row) const { return writes[0x0200+(row>>3)*256+(row&7)*32+col]; }
+    uint8_t hud(unsigned row,unsigned col) const { return writes[hud_base+row*64+col]; }
+    unsigned score() const { return (model.diagnostic>>4)&7; }
     unsigned state() const { return model.diagnostic&3; }
-    unsigned level() const { return writes[0x2000+4*40+31]-'1'; }
+    unsigned level() const { return writes[0x02]; }
     void report(std::ostream&) const {}
     void screenshot(const std::string& path) const {
         std::ofstream file(path,std::ios::binary);

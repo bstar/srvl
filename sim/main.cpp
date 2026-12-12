@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// The same front end drives either machine; the build chooses one.
-#ifdef SRVL_ENHANCED
-#include "courier-enhanced-machine.hpp"
-#else
+// The prototype console's front end and self-test for the scrolling game.
 #include "machine.hpp"
-#endif
 #include <SDL.h>
 #include <algorithm>
 #include <chrono>
@@ -194,32 +190,52 @@ static void write_wav(const fs::path& path,const std::vector<int16_t>& samples) 
     for (auto sample:samples) u16(uint16_t(sample));
 }
 
-// Test-only maze reconstruction from actual CPU tile writes and ordinary input.
+// Test-only maze model, read from the copy of the circuit the CPU keeps in RAM.
+// Junction n is column n%32, row n/32; its sprite sits at 16+32*column,
+// 16+32*row in world pixels.
 struct Maze {
-    std::array<uint8_t,32> masks{};
-    static constexpr std::array<int,4> delta={1,-1,8,-8};
+    static constexpr int columns=32, rows=12, nodes=columns*rows;
+    std::array<uint8_t,nodes> masks{};
+    static constexpr std::array<int,4> delta={1,-1,columns,-columns};
     static constexpr std::array<uint8_t,4> bits={1,2,4,8};
-    static int x(int n) { return 32+(n%8)*32; }
-    static int y(int n) { return 56+(n/8)*32; }
-    static int node(int px,int py) { return (px-32+16)/32+((py-56+16)/32)*8; }
+    static int x(int n) { return 16+(n%columns)*32; }
+    static int y(int n) { return 16+(n/columns)*32; }
+    static int node(int px,int py) { return px/32+(py/32)*columns; }
     explicit Maze(const Console& c) {
-        for (int n=0;n<32;++n) {
-            const unsigned a=Console::tiles_base+(7+n/8*4)*40+4+n%8*4;
-            check(c.writes[a]==1,"Maze junction was not drawn as floor");
-            if (n%8<7 && c.writes[a+2]==1) masks[n]|=1;
-            if (n%8>0 && c.writes[a-2]==1) masks[n]|=2;
-            if (n/8<3 && c.writes[a+80]==1) masks[n]|=4;
-            if (n/8>0 && c.writes[a-80]==1) masks[n]|=8;
+        for (int n=0;n<nodes;++n) masks[n]=c.mask(unsigned(n%columns),unsigned(n/columns));
+        for (int n=0;n<nodes;++n) {
+            unsigned exits=0;
+            for (unsigned d=0;d<4;++d) if (masks[n]&bits[d]) {
+                ++exits;
+                const int next=n+delta[d];
+                check(next>=0 && next<nodes && (d>1 || next/columns==n/columns) && (masks[next]&bits[d^1]),
+                      "Maze edge leaves the grid or is not reciprocal");
+            }
+            check(exits>=2,"Maze has a dead end");
         }
-        for (int n=0;n<32;++n) for (unsigned d=0;d<4;++d) if (masks[n]&bits[d]) {
-            const int next=n+delta[d];
-            check(next>=0 && next<32 && (masks[next]&bits[d^1]),"Maze edge is not reciprocal");
-        }
-        for (int n=0;n<32;++n) check(distance(0,n)<32,"Maze has unreachable junctions");
+        const auto from_origin=distances(0);
+        for (int n=0;n<nodes;++n) check(from_origin[n]>=0,"Maze has unreachable junctions");
     }
-    int direction(int root,int goal,const std::array<bool,32>& blocked={}) const {
-        std::array<int,32> first;first.fill(-1);first[root]=0;
-        std::array<int,32> queue{};queue[0]=root;unsigned head=0,tail=1;
+    unsigned edges() const {
+        unsigned count=0;
+        for (auto mask:masks) for (auto bit:bits) if (mask&bit) ++count;
+        return count/2;
+    }
+    std::array<int,nodes> distances(int root) const {
+        std::array<int,nodes> d;d.fill(-1);d[root]=0;
+        std::array<int,nodes> queue{};queue[0]=root;unsigned head=0,tail=1;
+        while (head<tail) {
+            const int n=queue[head++];
+            for (unsigned k=0;k<4;++k) if (masks[n]&bits[k]) {
+                const int next=n+delta[k];
+                if (d[next]<0) { d[next]=d[n]+1;queue[tail++]=next; }
+            }
+        }
+        return d;
+    }
+    int direction(int root,int goal,const std::array<bool,nodes>& blocked={}) const {
+        std::array<int,nodes> first;first.fill(-1);first[root]=0;
+        std::array<int,nodes> queue{};queue[0]=root;unsigned head=0,tail=1;
         while (head<tail) {
             const int n=queue[head++];
             if (n==goal) return first[n];
@@ -231,46 +247,41 @@ struct Maze {
         }
         return -1;
     }
-    unsigned distance(int root,int goal) const {
-        std::array<int,32> distances;distances.fill(-1);distances[root]=0;
-        std::array<int,32> queue{};queue[0]=root;unsigned head=0,tail=1;
-        while (head<tail) {
-            const int n=queue[head++];
-            if (n==goal) return unsigned(distances[n]);
-            for (unsigned d=0;d<4;++d) if (masks[n]&bits[d]) {
-                const int next=n+delta[d];
-                if (distances[next]>=0) continue;
-                distances[next]=distances[n]+1;queue[tail++]=next;
-            }
-        }
-        return 255;
+    unsigned distance(int root,int goal) const { return unsigned(distances(root)[goal]); }
+    bool on_rail(int px,int py) const {
+        px-=16;py-=16;
+        if (px<0 || px>31*32 || py<0 || py>11*32 || ((px%32)!=0 && (py%32)!=0)) return false;
+        const int n=px/32+(py/32)*columns;
+        if (px%32) return masks[n]&1;
+        if (py%32) return masks[n]&4;
+        return true;
+    }
+    // The tile and colors the game should show for world tile tx,ty.
+    std::pair<uint8_t,uint8_t> tile(int tx,int ty) const {
+        if (tx<2 || tx>=128 || ty<2 || ty>=48) return {2,0x30};
+        const int lx=tx-2,ly=ty-2,n=lx/4+(ly/4)*columns;
+        const bool right=lx&2,lower=ly&2;
+        const bool open=!right && !lower ? true : right && lower ? false : right ? (masks[n]&1) : (masks[n]&4);
+        return open?std::pair<uint8_t,uint8_t>{1,0xa0}:std::pair<uint8_t,uint8_t>{9,0x32};
     }
 };
 
-static bool on_rail(const Console& c,int x,int y) {
-    x-=32;y-=56;
-    if (x<0 || x>224 || y<0 || y>96 || ((x%32)!=0 && (y%32)!=0)) return false;
-    const unsigned a=Console::tiles_base+(7+y/32*4)*40+4+x/32*4;
-    if (x%32) return c.writes[a+2]==1;
-    if (y%32) return c.writes[a+80]==1;
-    return c.writes[a]==1;
-}
-
 struct MazeDriver {
     int last_x=-1,last_y=-1,heading=0,flee=0;
+    // goal: a junction, by default the current objective.
     uint8_t input(const Console& c,const Maze& maze,int override_goal=-1,bool pulses=true) {
         const int px=int(c.player_x()),py=int(c.player_y());
         if (last_x>=0 && px!=last_x) heading=px>last_x?1:2;
         if (last_y>=0 && py!=last_y) heading=py>last_y?4:8;
         last_x=px;last_y=py;
-        const int slot=c.score()<3?8:56;
-        const int gx=c.writes[Console::sprites_base+slot]+((c.writes[Console::sprites_base+1+slot]&1)<<8),gy=c.writes[Console::sprites_base+2+slot];
-        const int goal=override_goal>=0?override_goal:Maze::node(gx,gy);
-        const bool ready=c.writes[Console::tiles_base+3*40+9]=='J' && c.writes[Console::tiles_base+3*40+15]=='A';
-        std::array<bool,32> blocked{};
+        const unsigned objective=c.score()+1;
+        const int goal=override_goal>=0?override_goal:
+            int(c.layout_c(objective)+c.layout_r(objective)*Maze::columns);
+        const bool ready=c.hud(3,3)=='J' && c.hud(3,7)=='R';
+        std::array<bool,Maze::nodes> blocked{};
         if (!c.jammed()) for (unsigned i=0;i<c.enemies();++i) {
             const int ex=int(c.enemy_x(i)),ey=int(c.enemy_y(i));
-            for (int n=0;n<32;++n)
+            for (int n=0;n<Maze::nodes;++n)
                 if (std::max(std::abs(Maze::x(n)-ex),std::abs(Maze::y(n)-ey))<22) blocked[n]=true;
         }
         auto threat=[&](int dir,int horizon) {
@@ -281,14 +292,14 @@ struct MazeDriver {
                              std::abs(py+dy*t-int(c.enemy_y(i))))<10+t) return true;
             return false;
         };
-        const int ox=(px-32)%32,oy=(py-56)%32;
+        const int ox=(px-16)%32,oy=(py-16)%32;
         int root=Maze::node(px,py),remaining=0;
         if (ox) {
-            root=(px-32)/32+((py-56)/32)*8;
+            root=(px-16)/32+((py-16)/32)*Maze::columns;
             if (heading==1) { ++root;remaining=32-ox; } else remaining=ox;
         } else if (oy) {
-            root=(px-32)/32+((py-56)/32)*8;
-            if (heading==4) { root+=8;remaining=32-oy; } else remaining=oy;
+            root=(px-16)/32+((py-16)/32)*Maze::columns;
+            if (heading==4) { root+=Maze::columns;remaining=32-oy; } else remaining=oy;
         }
         auto opposite=[](int dir) { return dir==1?2:dir==2?1:dir==4?8:dir==8?4:0; };
         if ((ox || oy) && !ready && threat(heading,4) && flee==0) {
@@ -303,14 +314,14 @@ struct MazeDriver {
         } else if (!ready && threat(direction,10)) {
             // At a junction choose an escape when the shortest route is occupied.
             int best=-10000;
+            const auto to_goal=maze.distances(goal);
             for (unsigned d=0;d<4;++d) if (maze.masks[root]&Maze::bits[d]) {
                 const int next=root+Maze::delta[d];
                 int clearance=10000;
                 for (unsigned i=0;i<c.enemies();++i)
                     clearance=std::min(clearance,std::abs(Maze::x(next)-int(c.enemy_x(i)))+
                                                 std::abs(Maze::y(next)-int(c.enemy_y(i))));
-                const int merit=clearance-int(maze.distance(next,goal))*3-
-                                (threat(Maze::bits[d],10)?1000:0);
+                const int merit=clearance-to_goal[next]*3-(threat(Maze::bits[d],10)?1000:0);
                 if (merit>best) { best=merit;direction=Maze::bits[d]; }
             }
         }
@@ -331,6 +342,44 @@ static void write_load(const Console& c,const fs::path& out) {
 #endif
 }
 
+// What a frame of play must show, given where everything was when the frame
+// began: the view is drawn before the rules run.
+struct Before {
+    int px=0,py=0;
+    unsigned score=0;
+};
+static void check_view(const Console& c,const Maze& maze,const Before& b) {
+    const int cam_x=int(c.cam_x()),cam_y=int(c.cam_y());
+    check(cam_x==std::clamp(b.px-152,0,720) && cam_y==std::clamp(b.py-78,0,228),
+          "Camera does not follow the courier within the world");
+    check(c.writes[0x4028]==(cam_x&255) && c.writes[0x4029]==((cam_x>>8)&1) &&
+          c.writes[0x402a]==((cam_y-32)&255) && c.writes[0x402b]==32,"Scroll registers disagree with the camera");
+    // Every cell the view can show must hold the right part of the maze.
+    for (int ty=cam_y/8;ty<=cam_y/8+22;++ty) for (int tx=cam_x/8;tx<=cam_x/8+40;++tx) {
+        const unsigned cell=unsigned((ty&31)*64+(tx&63));
+        const auto [tile,attr]=maze.tile(tx,ty);
+        check(c.writes[Console::tiles_base+cell]==tile && c.writes[Console::tiles_base+0x800+cell]==attr,
+              "Map cell in view does not match the maze at "+std::to_string(tx)+","+std::to_string(ty));
+    }
+    const auto* sprite=&c.writes[Console::sprites_base];
+    check((sprite[0]|((sprite[1]&1)<<8))==((b.px-cam_x)&511) && sprite[2]==b.py-cam_y+32 && (sprite[5]&1),
+          "Courier sprite is not where the camera puts it");
+    // The arrow shows exactly when the objective is out of view, and points at it.
+    const unsigned objective=b.score+1;
+    const int ox=16+32*int(c.layout_c(objective)),oy=16+32*int(c.layout_r(objective));
+    const bool visible=ox-cam_x>=-15 && ox-cam_x<320 && oy-cam_y>=-15 && oy-cam_y<172;
+    const auto* arrow=sprite+24;
+    if (visible) check(arrow[5]==0,"Arrow shown while the objective is in view");
+    else {
+        const int flags=1|(ox<b.px?2:0)|(oy<b.py?4:0);
+        const int ax=arrow[0]|((arrow[1]&1)<<8);
+        check(arrow[5]==flags && arrow[3]>=8 && arrow[3]<=10,"Arrow does not point at the objective");
+        check(ax>=4 && ax<=300 && arrow[2]>=34 && arrow[2]<=32+154,"Arrow left the edge of the view");
+        if (arrow[3]==8) check(std::abs(ox-b.px)>=2*std::abs(oy-b.py) || std::abs(ox-b.px)>=255,"Horizontal arrow for a steep target");
+        if (arrow[3]==9) check(std::abs(oy-b.py)>=2*std::abs(ox-b.px),"Vertical arrow for a shallow target");
+    }
+}
+
 // brief stops after the boot, input, movement and timer checks: enough to show
 // the game running where a whole campaign would take too long to simulate.
 static void self_test(Application& app,const fs::path& out,bool brief=false) {
@@ -344,27 +393,41 @@ static void self_test(Application& app,const fs::path& out,bool brief=false) {
         held=bits;
     };
     std::vector<int16_t> captured_audio;
+    unsigned views_checked=0,arrows_seen=0;uint64_t peak=0;
     auto frames=[&](unsigned n,uint8_t bits=0) {
         controls(bits);
         for (unsigned i=0;i<n;++i) {
             const auto previous_state=c.state();
-            const int previous_x=int(c.player_x()),previous_y=int(c.player_y());
-            std::array<int,5> previous_enemy_x{},previous_enemy_y{};
-            for (unsigned j=0;j<c.enemies();++j) {
+            Before before{int(c.player_x()),int(c.player_y()),c.score()};
+            std::array<int,10> previous_enemy_x{},previous_enemy_y{};
+            for (unsigned j=0;j<c.enemies() && j<10;++j) {
                 previous_enemy_x[j]=int(c.enemy_x(j));previous_enemy_y[j]=int(c.enemy_y(j));
             }
+            const auto sleeps_before=c.sleeps;const auto fetches_before=c.opcode_fetches;
             app.step(false);
             if (previous_state==1 && c.state()==1) {
-                check(on_rail(c,int(c.player_x()),int(c.player_y())),"Courier left a rail or entered a wall");
-                check(std::abs(int(c.player_x())-previous_x)+std::abs(int(c.player_y())-previous_y)<=2,
+                // Every frame of play must finish its update and sleep: an
+                // overrun would show half-moved actors and drop a step.
+                peak=std::max(peak,c.opcode_fetches-fetches_before);
+                check(c.sleeps!=sleeps_before,"Game update overran a video frame on circuit "+std::to_string(c.level()+1)+
+                      " ("+std::to_string(c.opcode_fetches-fetches_before)+" instructions)");
+            }
+            if (previous_state==1 && c.state()==1) {
+                const Maze maze(c);
+                check(maze.on_rail(int(c.player_x()),int(c.player_y())),"Courier left a rail or entered a wall");
+                check(std::abs(int(c.player_x())-before.px)+std::abs(int(c.player_y())-before.py)<=2,
                       "Courier moved diagonally or exceeded rail speed");
+                check(c.enemies()<=10,"Too many guards");
                 for (unsigned j=0;j<c.enemies();++j) {
                     const int moved=std::abs(int(c.enemy_x(j))-previous_enemy_x[j])+
                                     std::abs(int(c.enemy_y(j))-previous_enemy_y[j]);
                     check(moved<=1,"Guard exceeded one pixel per frame");
-                    check(on_rail(c,int(c.enemy_x(j)),int(c.enemy_y(j))),"Guard crossed a wall");
+                    check(maze.on_rail(int(c.enemy_x(j)),int(c.enemy_y(j))),"Guard crossed a wall");
                     check(!c.jammed() || moved==0,"Jammed guard did not freeze");
                 }
+                check_view(c,maze,before);
+                ++views_checked;
+                if (c.writes[Console::sprites_base+29]) ++arrows_seen;
             }
             check(c.diagnostic()!=0xee,"CPU-executed RAM/ROM/unmapped bus test failed");
             c.check_frame();
@@ -377,19 +440,25 @@ static void self_test(Application& app,const fs::path& out,bool brief=false) {
         frames(2);
     };
     auto displayed_clock=[&](unsigned row,unsigned column) {
-        const unsigned base=Console::tiles_base+row*40+column;
-        check(c.writes[base+2]==':' && c.writes[base+5]=='.',"Timer is not MM:SS.mmm");
+        auto at=[&](unsigned n) { return c.hud(row,column+n); };
+        check(at(2)==':' && at(5)=='.',"Timer is not MM:SS.mmm");
         auto digit=[&](unsigned n) {
-            check(c.writes[base+n]>='0' && c.writes[base+n]<='9',"Invalid timer digit");
-            return unsigned(c.writes[base+n]-'0');
+            check(at(n)>='0' && at(n)<='9',"Invalid timer digit");
+            return unsigned(at(n)-'0');
         };
         return (digit(0)*10+digit(1))*60000+(digit(3)*10+digit(4))*1000+
                digit(6)*100+digit(7)*10+digit(8);
     };
-    auto clock_ms=[&](unsigned column) { return displayed_clock(5,column); };
+    auto clock_ms=[&](unsigned column) { return displayed_clock(2,column); };
     auto start=[&](unsigned expected_level=0) {
-        frames(1,16);frames(2);
+        // Building a circuit takes the CPU a few frames (layout, route search).
+        frames(1,16);
+        for (unsigned i=0;i<30 && c.state()!=1;++i) frames(1);
         check(c.state()==1 && c.score()==0 && c.level()==expected_level,"A did not start the expected circuit");
+        check(c.hud(0,37)=='1'+int(expected_level),"Status bar shows the wrong circuit");
+        const unsigned guards=4+2*expected_level;
+        check(c.enemies()==guards && c.hud(0,29)=='0'+int(guards%10) &&
+              c.hud(0,28)==(guards>=10?'1':0),"Status bar shows the wrong guard count");
     };
     auto reset=[&] {
         controls(0);key(SDL_SCANCODE_R,true);app.poll();key(SDL_SCANCODE_R,false);
@@ -424,7 +493,7 @@ static void self_test(Application& app,const fs::path& out,bool brief=false) {
     app.step(false);
     pad.type=SDL_CONTROLLERBUTTONUP;
     sdl_check(SDL_PushEvent(&pad)==1,"Controller release injection failed");
-    frames(2);
+    for (unsigned i=0;i<30 && c.state()!=1;++i) frames(1);
     check(c.state()==1,"Controller A did not reach the ROM");
     reset();start();
     controls(1);app.poll();
@@ -492,9 +561,22 @@ static void self_test(Application& app,const fs::path& out,bool brief=false) {
     frames(2);c.screenshot((out/"jammed.ppm").string());
     frames(20);
     check(c.jammed(),"Jam wore off before its advertised duration");
-    // Release the pulse and allow pursuing guards to establish contact.
-    for (unsigned i=0;i<600 && c.state()==1;++i) frames(1);
-    check(c.state()==3,"Standing still did not produce a collision or deadline loss");
+    // Drive straight at the nearest guard, without jamming, until contact.
+    {
+        MazeDriver chaser;
+        for (unsigned i=0;i<4000 && c.state()==1;++i) {
+            const Maze maze(c);
+            const int me=Maze::node(int(c.player_x()),int(c.player_y()));
+            const auto from_me=maze.distances(me);
+            int prey=-1;
+            for (unsigned g=0;g<c.enemies();++g) {
+                const int at=Maze::node(int(c.enemy_x(g)),int(c.enemy_y(g)));
+                if (prey<0 || from_me[at]<from_me[prey]) prey=at;
+            }
+            frames(1,uint8_t(chaser.input(c,maze,prey,false)&15));
+        }
+    }
+    check(c.state()==3 && c.hud(3,3)=='L',"Driving into a guard did not lose the link");
     frames(2);c.screenshot((out/"link-lost.ppm").string());
     const auto failed_total=clock_ms(25),failed_level=clock_ms(8);
     frames(30);
@@ -503,32 +585,35 @@ static void self_test(Application& app,const fs::path& out,bool brief=false) {
     check(clock_ms(8)<100 && clock_ms(25)>=failed_total,"Retry lost the time penalty");
     reset();start();captured_audio.clear();
     std::vector<std::array<unsigned,6>> layouts;
+    std::array<unsigned,4> edges{};
     unsigned failures=0,jams=0;
+    unsigned prior_total=0; // frozen on the result screen before each attempt
     for (unsigned stage=0;stage<4;++stage) {
         bool cleared=false;
         for (unsigned attempt=0;attempt<6 && !cleared;++attempt) {
             Maze maze(c);MazeDriver driver;
-            check(c.enemies()==stage+2,"Guard count did not increase with the circuit");
-            unsigned edges=0;for (auto mask:maze.masks) for (auto bit:Maze::bits) if (mask&bit) ++edges;
-            check(edges/2==std::array<unsigned,4>{46,43,40,38}[stage],"Wrong maze obstruction density");
-            std::array<unsigned,6> layout={c.player_x(),c.player_y(),
-                c.writes[Console::sprites_base+8]+((c.writes[Console::sprites_base+9]&1u)<<8),c.writes[Console::sprites_base+10],
-                c.writes[Console::sprites_base+56]+((c.writes[Console::sprites_base+57]&1u)<<8),c.writes[Console::sprites_base+58]};
+            edges[stage]=maze.edges();
+            std::array<unsigned,6> layout={c.layout_c(0),c.layout_r(0),c.layout_c(1),c.layout_r(1),c.layout_c(6),c.layout_r(6)};
             check(std::find(layouts.begin(),layouts.end(),layout)==layouts.end(),"Attempt repeated its random route");
             layouts.push_back(layout);
-            std::array<int,5> points{};points[0]=Maze::node(int(c.player_x()),int(c.player_y()));
-            points[4]=Maze::node(int(layout[4]),int(layout[5]));
+            std::array<int,7> points{};
+            for (unsigned i=0;i<7;++i) {
+                check(c.layout_c(i)<32 && c.layout_r(i)<12,"Stop outside the maze");
+                points[i]=int(c.layout_c(i)+c.layout_r(i)*32);
+                for (unsigned j=0;j<i;++j)
+                    check(std::abs(int(c.layout_c(i))-int(c.layout_c(j)))+std::abs(int(c.layout_r(i))-int(c.layout_r(j)))>=6,
+                          "Stops are closer than six junctions");
+            }
+            check(int(c.player_x())==Maze::x(points[0]) && int(c.player_y())==Maze::y(points[0]),"Courier did not start at the spawn");
+            const auto from_spawn=maze.distances(points[0]);
             for (unsigned g=0;g<c.enemies();++g)
-                check(maze.distance(points[0],Maze::node(int(c.enemy_x(g)),int(c.enemy_y(g))))>=3,
-                      "Guard spawned too close to the courier");
-            const auto limit=displayed_clock(0,26),prior_total=clock_ms(25)-clock_ms(8);
-            unsigned known=0;
+                check(from_spawn[Maze::node(int(c.enemy_x(g)),int(c.enemy_y(g)))]>=8,"Guard spawned too close to the courier");
+            unsigned route=0;
+            for (unsigned i=1;i<7;++i) route+=maze.distance(points[i-1],points[i]);
+            const auto limit=displayed_clock(1,26);
+            check(limit==c.deadline() && limit==route*32*(18-stage)+2000,"Deadline ignored the shortest route through every stop");
             bool captured=false;
-            for (unsigned i=0;i<4000 && c.state()==1;++i) {
-                if (c.score()<3) {
-                    points[c.score()+1]=Maze::node(int(c.writes[Console::sprites_base+8]+((c.writes[Console::sprites_base+9]&1u)<<8)),int(c.writes[Console::sprites_base+10]));
-                    known|=1u<<c.score();
-                }
+            for (unsigned i=0;i<20000 && c.state()==1;++i) {
                 const auto input=driver.input(c,maze);
                 if (input&16) ++jams;
                 frames(1,input);
@@ -538,33 +623,31 @@ static void self_test(Application& app,const fs::path& out,bool brief=false) {
                 }
             }
             if (c.state()!=2) {
-                ++failures;
+                ++failures;prior_total=clock_ms(25);
                 std::cout<<"Maze attempt lost: circuit "<<stage+1<<", packets "<<c.score()<<", "<<clock_ms(8)<<" / "<<limit<<" ms\n"<<std::flush;
                 if (attempt<5) { frames(2);start(stage); }
                 continue;
             }
-            check(c.score()==3 && known==7 && clock_ms(8)<limit,"Maze delivery did not qualify");
-            unsigned distance=0;
-            for (unsigned i=0;i<5;++i) {
-                check(points[i]>=0 && points[i]<32,"Pickup outside the maze");
-                for (unsigned j=0;j<i;++j) check(maze.distance(points[i],points[j])>=2,"Maze pickups overlap");
-                if (i) distance+=maze.distance(points[i-1],points[i])*32;
-            }
-            check(limit==distance*(18-stage)+2000,"Deadline ignored the shortest maze route");
+            check(c.score()==5 && clock_ms(8)<limit,"Maze delivery did not qualify");
             check(std::abs(int(clock_ms(25)-prior_total)-int(clock_ms(8)))<=3,"Campaign time did not accumulate");
+            prior_total=clock_ms(25);
             frames(2);
             if (stage==0) c.screenshot((out/"delivered.ppm").string());
-            std::cout<<"Qualified maze circuit "<<stage+1<<": "<<clock_ms(8)<<" / "<<limit<<" ms with "<<c.enemies()<<" guards\n"<<std::flush;
+            std::cout<<"Qualified circuit "<<stage+1<<": "<<clock_ms(8)<<" / "<<limit<<" ms, route "<<route
+                     <<" junctions, "<<c.enemies()<<" guards\n"<<std::flush;
             const auto frozen=clock_ms(25);frames(20);
             check(clock_ms(25)==frozen,"Between-level menu advanced score");
             cleared=true;
         }
-        check(cleared,"Could not qualify maze circuit "+std::to_string(stage+1)+" within six real attempts");
+        check(cleared,"Could not qualify circuit "+std::to_string(stage+1)+" within six real attempts");
         if (stage<3) start(stage+1);
     }
+    check(edges[0]>edges[1] && edges[1]>edges[2] && edges[2]>edges[3],"Later circuits are not tighter mazes");
     check(jams>0,"Maze controller did not exercise the jam mechanic");
+    check(arrows_seen>100,"The arrow never pointed at an objective out of view");
     frames(2);c.screenshot((out/"campaign-complete.ppm").string());
-    std::cout<<"Campaign completed with "<<failures<<" failed attempts and "<<jams<<" jam pulses\n"<<std::flush;
+    std::cout<<"Campaign completed with "<<failures<<" failed attempts, "<<jams<<" jam pulses, "
+             <<views_checked<<" frames of view checked, "<<arrows_seen<<" with the arrow; busiest frame "<<peak<<" instructions\n"<<std::flush;
     start();
     check(clock_ms(8)<100 && clock_ms(25)<100,"Campaign replay did not reset clocks");
     std::array<unsigned,2> audible{};
@@ -579,7 +662,7 @@ static void self_test(Application& app,const fs::path& out,bool brief=false) {
     reset();
     check(c.state()==0 && c.score()==0,"Hardware reset did not reboot the original ROM");
     write_load(c,out);
-    std::cout<<"PASS: CPU boot/bus checks, SDL pixels/input/focus/pause/reset, movement/slow mode, guard contact/speed limit, connected mazes, rails/walls/buffered turns/reversals, jam freeze, two-to-five guards, randomized qualified routes, frozen menus/retry penalty, cumulative score/progression/replay and stereo audio\n";
+    std::cout<<"PASS: CPU boot/bus checks, SDL pixels/input/focus/pause/reset, movement/slow mode, guard contact/speed limit, braided 32x12 mazes, rails/walls/buffered turns/reversals, scrolling camera/streamed map/status bar/sprite placement, objective arrow, jam freeze, four-to-ten guards, randomized qualified five-packet routes, frozen menus/retry penalty, cumulative score/progression/replay and stereo audio\n";
 }
 
 int main(int argc,char** argv) {

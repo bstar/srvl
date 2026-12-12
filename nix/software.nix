@@ -79,6 +79,8 @@ let
       ''
         python ${../scripts/make-mazes.py} maze-data.inc
         cmp maze-data.inc ${../firmware/maze-data.inc}
+        python ${../scripts/make-levels.py} level-data.inc
+        cmp level-data.inc ${../firmware/level-data.inc}
         python ${../scripts/make-assets.py} assets --firmware courier-assets.inc
         cmp courier-assets.inc ${../firmware/courier-assets.inc}
         python ${../scripts/build-rom.py} ${../firmware} "$out"

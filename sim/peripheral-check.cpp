@@ -94,6 +94,38 @@ int main() {
         check(image[35*320+85]==0x0066aa,"Sprite slot seven was not rendered");
         b.write(0x4105,1);b.write(0x4138,40);image=b.frame();
         check(image[35*320+45]==0xaa55ff,"Upper slot violated sprite-zero priority");
+        b.write(0x413d,0);
+
+        // The map is 64 cells wide. Status lines show the unscrolled status bank,
+        // and sprites stay behind them.
+        for (unsigned a=0;a<512;++a) { b.write(0x3000+a,0);b.write(0x3800+a,0x05); }
+        b.write(0x3000,'A');b.write(0x3800,0x40);
+        b.write(0x2041,'A');b.write(0x2841,0x40);
+        check(b.read_vram(0x3000)=='A' && b.read_vram(0x3800)==0x40 && b.read_vram(0x3801)==0x05 &&
+              b.read_vram(0x2041)=='A',"Status bank readback");
+        b.write(0x4028,8);b.write(0x402b,8);b.write(0x4102,0);
+        check(b.read(0x4028)==8 && b.read(0x402b)==8,"Scroll register readback");
+        image=b.frame();
+        for (unsigned x=0;x<8;++x)
+            check(image[x]==((x>=2 && x<=4)?0xaa55ffu:0x112233u),"Status line did not show the status bank");
+        check(image[8*320+2]==0xaa55ff && image[8*320+1]==0x112233,"Horizontal scroll or 64-cell map row mismatch");
+        check(image[3*320+45]==0x0066aa,"Sprite drawn over a status line");
+        check(image[10*320+45]==0xaa55ff,"Sprite missing below the status lines");
+        // Vertical scroll; then horizontal wrap at 512 pixels.
+        b.write(0x402b,0);b.write(0x402a,8);image=b.frame();
+        check(image[2]==0xaa55ff && image[1]==0x112233,"Vertical scroll mismatch");
+        b.write(0x402a,0);b.write(0x4028,0xf8);b.write(0x4029,1);
+        check(b.read(0x4029)==1,"Scroll X high bit readback");
+        image=b.frame();
+        check(image[10]==0xaa55ff && image[9]==0x112233,"Horizontal scroll did not wrap at 512 pixels");
+        b.write(0x4028,0);b.write(0x4029,0);b.write(0x4102,32);
+
+        // Slot fifteen, pattern eight (an arrow), half off the left edge.
+        b.write(0x4178,0xfe);b.write(0x4179,1);b.write(0x417a,100);b.write(0x417b,8);
+        b.write(0x417c,4);b.write(0x417d,1);
+        image=b.frame();
+        check(image[107*320]==0xaa55ff && image[107*320+14]==0x112233,"Sprite X wrap or pattern eight mismatch");
+        b.write(0x417d,0);
 
         // Audio phase increment 4096 has exactly 2048 clocks per square-wave edge.
         b.write(0x4300,0);b.write(0x4301,16);b.write(0x4302,2);b.write(0x4303,1);
@@ -172,7 +204,7 @@ int main() {
         b.write(0x403f,0x59);check(b.d.diagnostic==0x59 && b.read(0x403f)==0x59,"Diagnostic latch");
         b.write(0x6000,0xff);check(b.read(0x6000)==0,"Unmapped peripheral read");
         b.d.read_enable=0;b.d.eval();check(b.d.read_data==0,"Disabled read drive");
-        std::cout<<"PASS: tile/attribute/palette bus, pipelined 320x204 raster, sprite priority/inks/flips, stereo tone/gates, millisecond timing/pause/resume/independence/coherent rollover, vblank IRQ/input, frame-wait race handling and reset\n";
+        std::cout<<"PASS: tile/attribute/palette bus, pipelined 320x204 raster, sprite priority/inks/flips, 64x32 map scroll and wrap, status bank, sixteen sprite slots and patterns, stereo tone/gates, millisecond timing/pause/resume/independence/coherent rollover, vblank IRQ/input, frame-wait race handling and reset\n";
         return 0;
     } catch (const std::exception& e) { std::cerr<<"FAIL: "<<e.what()<<"\n";return 1; }
 }

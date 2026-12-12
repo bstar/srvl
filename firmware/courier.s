@@ -1,107 +1,143 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
-; CIRCUIT COURIER: original 65C02 game. All game rules execute on the HDL CPU.
+; CIRCUIT COURIER, scrolling edition: original 65C02 game. All game rules
+; execute on the HDL CPU. Each circuit is a 32 x 12 junction maze, about four
+; screens wide and three tall; the map scrolls with the courier under a fixed
+; status bar. The one-screen edition is courier-classic.s.
 .setcpu "65C02"
-.ifdef ENHANCED
-.include "courier-enhanced.inc"
-.else
 .include "srvl.inc"
-.endif
-; Three places differ by more than an address. Each expands to the original
-; prototype code when ENHANCED is not defined.
-.ifdef ENHANCED
-.define NOTE(n) (((n)*786+500)/1000)  ; phase step for the 1 MHz, 21-bit voices
-.macro SOUND_OFF
-    stz IO_VOICE0+IO_VOICE_MODE
+
+COLUMNS      = 32          ; junctions per circuit row
+ROWS         = 12
+PACKETS      = 5
+HUD_HEIGHT   = 32          ; status lines above the map
+VIEW_HEIGHT  = 172         ; map lines below them
+CAM_MAX_X    = 1040-320    ; world is 130 x 50 tiles, 1040 x 400 pixels
+CAM_MAX_Y    = 400-VIEW_HEIGHT
+CAM_LEAD_X   = 160-8       ; camera keeps the courier at the view's center
+CAM_LEAD_Y   = VIEW_HEIGHT/2-8
+VIEW_COLUMNS = 41          ; tile columns and rows a view can touch
+VIEW_ROWS    = 23
+MAX_GUARDS   = 10
+ACTORS       = MAX_GUARDS+1 ; actor 0 is the courier
+SLOT_PLAYER  = 0*8         ; sprite register offsets
+SLOT_PACKET  = 1*8
+SLOT_DOCK    = 2*8
+SLOT_ARROW   = 3*8
+SLOT_GUARDS  = 4*8         ; guard n (actor n) uses slot 3+n
+FLOOR_TILE   = 1
+BORDER_TILE  = 2
+WALL_TILE    = 9
+FLOOR_ATTR   = $a0
+BORDER_ATTR  = $30
+WALL_ATTR    = $32
+HUD_BLANK    = $51         ; status bar: black background; digits drawn later in label ink
+HUD_LABEL    = $51
+HUD_NAME     = $b1
+HUD_MESSAGE  = $f1
+
+.macro ABS_A               ; |A| for a small signed value
+    bpl :+
+    eor #$ff
+    inc a
+:
 .endmacro
-.macro LATCH_TIMER timer              ; a write to LOW holds the count for reading
-    sta timer+IO_TIMER_LOW
-.endmacro
-.else
-.define NOTE(n) (n)
-.macro SOUND_OFF
-    stz TONE_L+3
-    stz TONE_R+3
-.endmacro
-.macro LATCH_TIMER timer
-.endmacro
-.endif
 
 .segment "ZEROPAGE"
+; This block is at fixed addresses: the self-test reads it from the bus.
+state:         .res 1 ; $00 0 title, 1 playing, 2 delivered, 3 link lost
+score:         .res 1 ; $01 packets collected
+level:         .res 1 ; $02 four circuits; total active time is the campaign score
+enemy_count:   .res 1 ; $03
+jam_timer:     .res 1 ; $04
+jam_cooldown:  .res 1 ; $05
+cam_x:         .res 2 ; $06 world pixel at the view's top-left
+cam_y:         .res 2 ; $08
+actor_xl:      .res ACTORS ; $0a world pixel of each actor's sprite
+actor_xh:      .res ACTORS ; $15
+actor_yl:      .res ACTORS ; $20
+actor_yh:      .res ACTORS ; $2b
+layout_c:      .res PACKETS+2 ; $36 spawn, the packets in order, then the dock
+layout_r:      .res PACKETS+2 ; $3d
+deadline:      .res 3 ; $44 route-dependent qualifying time in milliseconds
+; Everything below may move.
+act_c:         .res ACTORS ; junction an actor left or stands on
+act_r:         .res ACTORS
+act_nc:        .res ACTORS ; junction it is heading for
+act_nr:        .res ACTORS
+act_dir:       .res ACTORS
+act_prog:      .res ACTORS ; pixels travelled from act_c/act_r, 0-31
 tile_ptr:      .res 2
-attr_ptr:      .res 2
 text_ptr:      .res 2
+map_ptr:       .res 2
+source_ptr:    .res 2
+node_ptr:      .res 2
+dist_ptr:      .res 2
 text_color:    .res 1
 ticks:         .res 1
 last_tick:     .res 1
 joy:           .res 1
 previous_joy:  .res 1
 pressed:       .res 1
-state:         .res 1 ; 0 title, 1 playing, 2 delivered, 3 link lost
-score:         .res 1
-level:         .res 1 ; four circuits; total active time is the campaign score
-dock_x:        .res 1
-dock_y:        .res 1
 time_work:     .res 3
 time_digit:    .res 1
 hud_offset:    .res 1
-player_x:      .res 1 ; logical playfield coordinates, displayed at +32,+56
-player_y:      .res 1
-packet_x:      .res 1
-packet_y:      .res 1
-enemy_x:       .res 5
-enemy_y:       .res 5
-enemy_nodes:   .res 5
-enemy_nexts:   .res 5
-enemy_dirs:    .res 5
-enemy_progress:.res 5
-enemy_count:   .res 1
-player_node:   .res 1
-player_next:   .res 1
-player_dir:    .res 1
-player_progress:.res 1
 requested_dir: .res 1
-jam_timer:     .res 1
-jam_cooldown:  .res 1
 actor_id:      .res 1
-actor_node:    .res 1
-actor_next:    .res 1
-actor_dir:     .res 1
-actor_progress:.res 1
-position_x:    .res 1
-position_y:    .res 1
 mask:          .res 1
 candidate_dir: .res 1
-candidate_node:.res 1
-direction_index:.res 1
 best_distance: .res 1
 best_dir:      .res 1
-target_node:   .res 1
-maze_ptr:      .res 2
-dist_ptr:      .res 2
-distance_ptr:  .res 2
-distance_source:.res 1
-distance_dest: .res 1
-source_ptr:    .res 2
+target_c:      .res 1
+target_r:      .res 1
+node_c:        .res 1
+node_r:        .res 1
 object_index:  .res 1
-scan_index:    .res 1
 row_count:     .res 1
 near_limit:    .res 1
 speed:         .res 1
-target_x:      .res 1
-target_y:      .res 1
 sound_timer:   .res 1
 rng:           .res 2
-slots:         .res 32
-layout_nodes:  .res 5
-layout_x:      .res 5 ; spawn, three cards in order, dock
-layout_y:      .res 5
-random_base:   .res 1
 route_length:  .res 2
-route_dx:      .res 1
-deadline:      .res 2 ; route-dependent qualifying time in milliseconds
-.ifdef ENHANCED
-.include "courier-enhanced-zp.inc"
-.endif
+bfs_c:         .res 1
+bfs_r:         .res 1
+bfs_d:         .res 1
+bfs_mask:      .res 1
+queue_head:    .res 1
+queue_tail:    .res 1
+draw_tx:       .res 1
+draw_ty:       .res 1
+draw_attr:     .res 1
+row_class:     .res 1
+edge_bit:      .res 1
+view_tx:       .res 1 ; world tile at the view's top-left; $ff forces a redraw
+view_ty:       .res 1
+new_tx:        .res 1
+new_ty:        .res 1
+old_ty:        .res 1
+step:          .res 1
+point_x:       .res 2
+point_y:       .res 2
+sx:            .res 2
+sy:            .res 2
+player_sx:     .res 2
+player_sy:     .res 2
+sprite_flags:  .res 1
+diff:          .res 1
+temp:          .res 1
+player_gap:    .res 1
+
+.segment "BSS"
+level_masks:   .res 512 ; $0200: rows 0-7, then rows 8-11 on the next page
+level_dist:    .res 512 ; $0400: the same layout, junctions from a BFS source
+queue_c:       .res 256
+queue_r:       .res 256
+goal_c:        .res ACTORS ; where each roaming guard is heading
+goal_r:        .res ACTORS
+
+.assert state = $00, lderror, "self-test block moved"
+.assert deadline = $44, lderror, "self-test block moved"
+.assert level_masks = $0200, lderror, "self-test reads the maze at $0200"
+.assert level_dist = level_masks + $200, lderror, "locate assumes the distances follow the maze"
 
 .segment "CODE"
 .export reset, irq_handler, nmi_handler
@@ -135,9 +171,6 @@ deadline:      .res 2 ; route-dependent qualifying time in milliseconds
     sta DIAGNOSTIC
     bra @bus_fault
 @bus_ok:
-.ifdef ENHANCED
-    jsr platform_init
-.endif
     lda #$e1
     sta rng
     lda #$ac
@@ -149,90 +182,28 @@ deadline:      .res 2 ; route-dependent qualifying time in milliseconds
     inx
     cpx #32
     bne @palette
-    ; Initialize both complete 2 KiB VRAM banks before enabling video.
+    jsr clear_sprites
+    stz SCROLL_X
+    stz SCROLL_X_HI
+    stz SCROLL_Y
+    stz HUD_LINES
+    ; Initialize every map and status cell before enabling video.
     lda #<TILES
     sta tile_ptr
     lda #>TILES
     sta tile_ptr+1
-    lda #1
-    jsr fill_bank
+    lda #FLOOR_TILE
+    ldx #8
+    jsr fill_pages
     lda #>ATTRS
     sta tile_ptr+1
-    lda #$a0
-    jsr fill_bank
-    jsr draw_border
-    lda #$f0
-    sta text_color
-    lda #<(TILES+40+12)
-    sta tile_ptr
-    lda #>(TILES+40+12)
-    sta tile_ptr+1
-    lda #<title
-    sta text_ptr
-    lda #>title
-    sta text_ptr+1
-    jsr print
-    lda #$c0
-    sta text_color
-    lda #<(TILES+80+6)
-    sta tile_ptr
-    lda #>(TILES+80+6)
-    sta tile_ptr+1
-    lda #<subtitle
-    sta text_ptr
-    lda #>subtitle
-    sta text_ptr+1
-    jsr print
-    lda #<(TILES+24*40+4)
-    sta tile_ptr
-    lda #>(TILES+24*40+4)
-    sta tile_ptr+1
-    lda #<instructions
-    sta text_ptr
-    lda #>instructions
-    sta text_ptr+1
-    jsr print
-    lda #$50
-    sta text_color
-    lda #<(TILES+4*40+4)
-    sta tile_ptr
-    lda #>(TILES+4*40+4)
-    sta tile_ptr+1
-    lda #<score_label
-    sta text_ptr
-    lda #>score_label
-    sta text_ptr+1
-    jsr print
-    lda #<(TILES+4*40+25)
-    sta tile_ptr
-    lda #>(TILES+4*40+25)
-    sta tile_ptr+1
-    lda #<level_label
-    sta text_ptr
-    lda #>level_label
-    sta text_ptr+1
-    jsr print
-    lda #<(TILES+5*40+3)
-    sta tile_ptr
-    lda #>(TILES+5*40+3)
-    sta tile_ptr+1
-    lda #<time_label
-    sta text_ptr
-    lda #>time_label
-    sta text_ptr+1
-    jsr print
-    jsr reset_world
+    lda #FLOOR_ATTR
+    ldx #8
+    jsr fill_pages
+    jsr clear_hud
+    jsr draw_title
     stz state
-    lda #<prompt
-    sta text_ptr
-    lda #>prompt
-    sta text_ptr+1
-    jsr message
-    jsr update_sprites
     jsr report_state
-.ifdef ENHANCED
-    jmp platform_loop
-.endif
     lda #1
     sta VIDEO
     sta IRQ_PENDING
@@ -254,8 +225,8 @@ deadline:      .res 2 ; route-dependent qualifying time in milliseconds
     jmp @wait
 .endproc
 
-.proc fill_bank
-    ldx #8
+; Fill X pages from tile_ptr with A.
+.proc fill_pages
     ldy #0
 @byte:
     sta (tile_ptr),y
@@ -267,214 +238,216 @@ deadline:      .res 2 ; route-dependent qualifying time in milliseconds
     rts
 .endproc
 
-.proc draw_border
-    ldx #3
-@horizontal:
-    lda #2
-    sta TILES+6*40,x
-    sta TILES+23*40,x
-    lda #$30
-    sta ATTRS+6*40,x
-    sta ATTRS+23*40,x
-    inx
-    cpx #37
-    bne @horizontal
-    lda #<(TILES+7*40)
+.proc clear_hud
+    lda #<HUD_TILES
     sta tile_ptr
-    lda #>(TILES+7*40)
+    lda #>HUD_TILES
     sta tile_ptr+1
-    ldx #16
-@vertical:
-    jsr attribute_pointer
-    lda #2
-    ldy #3
-    sta (tile_ptr),y
-    ldy #36
-    sta (tile_ptr),y
-    lda #$30
-    sta (attr_ptr),y
-    ldy #3
-    sta (attr_ptr),y
-    clc
-    lda tile_ptr
-    adc #40
-    sta tile_ptr
-    bcc @next
-    inc tile_ptr+1
-@next:
+    lda #0
+    ldx #2
+    jsr fill_pages
+    lda #>HUD_ATTRS
+    sta tile_ptr+1
+    lda #HUD_BLANK
+    ldx #2
+    jmp fill_pages
+.endproc
+
+.proc clear_sprites
+    ldx #127
+@clear:
+    stz SPRITES,x
     dex
-    bne @vertical
+    bpl @clear
     rts
 .endproc
 
-.proc attribute_pointer
-    lda tile_ptr
-    sta attr_ptr
+; The title is drawn on the map with no scroll and no status lines.
+.proc draw_title
+    ldx #1
+@horizontal:
+    lda #BORDER_TILE
+    sta TILES+1*64,x
+    sta TILES+24*64,x
+    lda #BORDER_ATTR
+    sta ATTRS+1*64,x
+    sta ATTRS+24*64,x
+    inx
+    cpx #39
+    bne @horizontal
+    ldx #0
+@vertical:
+    lda title_rows_lo,x
+    sta tile_ptr
+    lda title_rows_hi,x
+    sta tile_ptr+1
+    lda #BORDER_TILE
+    ldy #1
+    sta (tile_ptr),y
+    ldy #38
+    sta (tile_ptr),y
     clc
     lda tile_ptr+1
     adc #8
-    sta attr_ptr+1
+    sta tile_ptr+1
+    lda #BORDER_ATTR
+    sta (tile_ptr),y
+    ldy #1
+    sta (tile_ptr),y
+    inx
+    cpx #22
+    bne @vertical
+    ldx #0
+@text:
+    lda title_text_lo,x
+    sta text_ptr
+    lda title_text_hi,x
+    sta text_ptr+1
+    lda title_at_lo,x
+    sta tile_ptr
+    lda title_at_hi,x
+    sta tile_ptr+1
+    lda title_colors,x
+    sta text_color
+    phx
+    jsr print
+    plx
+    inx
+    cpx #6
+    bne @text
     rts
 .endproc
 
+; Print the zero-terminated text_ptr at tile_ptr. Works in either bank:
+; attributes are always eight pages above their tiles.
 .proc print
-    jsr attribute_pointer
+    clc
+    lda tile_ptr+1
+    adc #8
+    sta map_ptr+1
+    lda tile_ptr
+    sta map_ptr
     ldy #0
 @char:
     lda (text_ptr),y
     beq @done
     sta (tile_ptr),y
     lda text_color
-    sta (attr_ptr),y
+    sta (map_ptr),y
     iny
     bne @char
 @done:
     rts
 .endproc
 
+; HUD row 3 carries the jam state while playing and outcomes afterwards.
 .proc message
-    lda state
-    beq @center
-    ; Outcome messages stay in the HUD, outside every sprite's playfield.
-    lda #<(TILES+3*40+9)
+    lda #<(HUD_TILES+3*64+3)
     sta tile_ptr
-    lda #>(TILES+3*40+9)
+    lda #>(HUD_TILES+3*64+3)
     sta tile_ptr+1
-    bra @print
-@center:
-    lda #<(TILES+14*40+9)
-    sta tile_ptr
-    lda #>(TILES+14*40+9)
-    sta tile_ptr+1
-@print:
-    lda #$f0
+    lda #HUD_MESSAGE
     sta text_color
     jmp print
 .endproc
 
-.proc clear_message
-    lda #<(TILES+14*40+9)
+.proc print_hud_text      ; X: entry in the hud_text tables
+    lda hud_text_lo,x
+    sta text_ptr
+    lda hud_text_hi,x
+    sta text_ptr+1
+    lda hud_at_lo,x
     sta tile_ptr
-    lda #>(TILES+14*40+9)
+    lda hud_at_hi,x
     sta tile_ptr+1
-    jsr clear_message_line
-    lda #<(TILES+3*40+9)
-    sta tile_ptr
-    lda #>(TILES+3*40+9)
-    sta tile_ptr+1
-    jmp clear_message_line
-.endproc
-
-.proc clear_message_line
-    jsr attribute_pointer
-    ldy #23
-@clear:
-    lda #1
-    sta (tile_ptr),y
-    lda #$a0
-    sta (attr_ptr),y
-    dey
-    bpl @clear
-    rts
+    lda hud_colors,x
+    sta text_color
+    jmp print
 .endproc
 
 .proc reset_world
     jsr random_layout
-    lda layout_nodes
-    sta player_node
-    sta player_next
-    lda layout_x
-    sta player_x
-    lda layout_y
-    sta player_y
-    lda layout_x+4
-    sta dock_x
-    lda layout_y+4
-    sta dock_y
-    stz player_dir
+    lda layout_c
+    sta node_c
+    lda layout_r
+    sta node_r
+    ldx #0
+    jsr place_actor
     stz requested_dir
-    stz player_progress
     stz jam_timer
     stz jam_cooldown
     stz score
     stz sound_timer
-    SOUND_OFF
-    jsr next_packet
-    lda #'0'
-    sta TILES+4*40+12
-    ldx #63
-    lda #0
-@clear:
-    sta SPRITES,x
-    dex
-    bpl @clear
-    lda #4
-    sta SPRITES+4
-    lda #5
-    sta SPRITES+12
-    lda #13
-    sta SPRITES+60
-    lda #1
-    sta SPRITES+5
-    sta SPRITES+13
-    sta SPRITES+61
-    ldx #0
-@guard:
-    lda enemy_colors,x
-    ldy enemy_sprite_offsets,x
-    sta SPRITES+4,y
-    lda #1
-    sta SPRITES+5,y
-    inx
-    cpx enemy_count
-    bne @guard
-    jsr clear_message
-    jsr draw_maze
+    stz TONE_L+3
+    stz TONE_R+3
     ldx level
-    txa
-    clc
-    adc #'1'
-    sta TILES+4*40+31
     lda level_colors_lo,x
     sta PALETTE+6
     lda level_colors_hi,x
     sta PALETTE+7
+    jsr draw_hud
+    jsr clear_sprites
+    lda #4
+    sta SPRITES+SLOT_PLAYER+4
+    lda #5
+    sta SPRITES+SLOT_PACKET+4
+    lda #13
+    sta SPRITES+SLOT_DOCK+4
+    lda #$ff
+    sta view_tx
+    jsr update_view
+    lda #HUD_HEIGHT
+    sta HUD_LINES
+    rts
+.endproc
+
+.proc draw_hud
+    jsr clear_hud
+    ldx #0
+@labels:
+    phx
+    jsr print_hud_text
+    plx
+    inx
+    cpx #5
+    bne @labels
+    ldx level
     lda level_names_lo,x
     sta text_ptr
     lda level_names_hi,x
     sta text_ptr+1
-    lda #<(TILES+2*40+6)
+    lda #<(HUD_TILES+3)
     sta tile_ptr
-    lda #>(TILES+2*40+6)
+    lda #>(HUD_TILES+3)
     sta tile_ptr+1
-    lda #$c0
+    lda #HUD_NAME
     sta text_color
     jsr print
-    lda #<(TILES+3)
-    sta tile_ptr
-    lda #>(TILES+3)
-    sta tile_ptr+1
-    lda #<guards_label
-    sta text_ptr
-    lda #>guards_label
-    sta text_ptr+1
-    jsr print
+    lda level
+    clc
+    adc #'1'
+    sta HUD_TILES+37
     lda enemy_count
+    cmp #10
+    bcc @single
+    lda #'1'
+    sta HUD_TILES+28
+    lda enemy_count
+    sec
+    sbc #10
+@single:
     ora #'0'
-    sta TILES+10
+    sta HUD_TILES+29
+    jsr draw_score
     jsr draw_jam_state
     jsr draw_limit
-    jsr draw_times
-    rts
+    jmp draw_times
 .endproc
 
-.proc next_packet
-    ; Each packet is a junction on the connected maze.
-    ldx score
-    lda layout_x+1,x
-    sta packet_x
-    lda layout_y+1,x
-    sta packet_y
+.proc draw_score
+    lda score
+    ora #'0'
+    sta HUD_TILES+1*64+11
     rts
 .endproc
 
@@ -488,25 +461,33 @@ deadline:      .res 2 ; route-dependent qualifying time in milliseconds
     sta pressed
     lda joy
     sta previous_joy
+    ; Show last frame's world first, early in the blanking interval.
+    lda state
+    beq @rules
+    jsr update_view
+@rules:
     lda state
     cmp #1
     bne @menu
     jsr game_step
-    ; Counters keep full millisecond precision. Refresh the live digits at
-    ; 30 Hz to leave more CPU time for gameplay; always draw the frozen result.
+    ; Counters keep full millisecond precision. While playing, refresh one
+    ; clock a frame, each at 30 Hz, to leave CPU time for gameplay; always
+    ; draw the frozen result.
     lda state
     cmp #1
     bne @time
     lda ticks
     and #1
-    bne @draw
+    tax
+    jsr draw_one_time
+    bra @report
 @time:
     jsr draw_times
-    jmp @draw
+    bra @report
 @menu:
     lda pressed
     and #(BTN_A|START)
-    beq @draw
+    beq @report
     lda state
     cmp #3
     beq @begin              ; Retry this circuit; failed time stays in total.
@@ -538,10 +519,8 @@ deadline:      .res 2 ; route-dependent qualifying time in milliseconds
     lda #1
     sta state
     jsr draw_times
-@draw:
-    jsr update_sprites
-    jsr report_state
-    rts
+@report:
+    jmp report_state
 .endproc
 
 .proc game_step
@@ -554,21 +533,16 @@ deadline:      .res 2 ; route-dependent qualifying time in milliseconds
     jsr guards_step
     lda jam_timer
     bne @packet
-    stz actor_id
-@contact:
-    ldx actor_id
-    lda enemy_x,x
-    sta target_x
-    lda enemy_y,x
-    sta target_y
     lda #10
     sta near_limit
-    jsr within_target
+    ldx #1
+@contact:
+    jsr actor_near
     bcs @lost
-    inc actor_id
-    lda actor_id
-    cmp enemy_count
-    bne @contact
+    inx
+    cpx enemy_count
+    bcc @contact
+    beq @contact
     bra @packet
 @lost:
     lda #3
@@ -580,43 +554,30 @@ deadline:      .res 2 ; route-dependent qualifying time in milliseconds
     sta text_ptr+1
     jsr message
     ldx #4
-    jsr play_sound
-    rts
+    jmp play_sound
 @packet:
-    lda score
-    cmp #3
-    beq @dock
-    lda packet_x
-    sta target_x
-    lda packet_y
-    sta target_y
-    jsr near_target
-    bcc @done
-    inc score
-    lda score
-    clc
-    adc #'0'
-    sta TILES+4*40+12
+    lda #12
+    sta near_limit
     ldx score
-    dex
-    jsr play_sound
-    lda score
-    cmp #3
-    beq @unlock
-    jsr next_packet
-    rts
-@unlock:
-    stz SPRITES+13
-    lda #4
-    sta SPRITES+60
-    rts
-@dock:
-    lda dock_x
-    sta target_x
-    lda dock_y
-    sta target_y
-    jsr near_target
+    inx
+    jsr layout_point
+    jsr player_near
     bcc @done
+    lda score
+    cmp #PACKETS
+    beq @dock
+    inc score
+    jsr draw_score
+    lda score
+    cmp #PACKETS
+    beq @unlocked
+    and #1
+    tax
+    jmp play_sound
+@unlocked:
+    ldx #2
+    jmp play_sound
+@dock:
     jsr stop_times
     jsr check_deadline
     bcs @done
@@ -636,7 +597,7 @@ deadline:      .res 2 ; route-dependent qualifying time in milliseconds
 @delivered:
     jsr message
     ldx #3
-    jsr play_sound
+    jmp play_sound
 @done:
     rts
 .endproc
@@ -700,46 +661,47 @@ deadline:      .res 2 ; route-dependent qualifying time in milliseconds
 @store:
     sta requested_dir
 @load:
-    lda player_node
-    sta actor_node
-    lda player_next
-    sta actor_next
-    lda player_dir
-    sta actor_dir
-    lda player_progress
-    sta actor_progress
+    ldx #0
+    lda act_prog
     beq @junction
-    ldx actor_dir
-    lda opposite_dir,x
+    ldy act_dir
+    lda opposite_dir,y
     cmp requested_dir
     bne @advance
-    lda actor_node
-    pha
-    lda actor_next
-    sta actor_node
-    pla
-    sta actor_next
+    ; Reverse mid-corridor: swap the ends and measure from the other one.
+    lda act_c
+    ldy act_nc
+    sta act_nc
+    sty act_c
+    lda act_r
+    ldy act_nr
+    sta act_nr
+    sty act_r
     lda #32
     sec
-    sbc actor_progress
-    sta actor_progress
+    sbc act_prog
+    sta act_prog
     lda requested_dir
-    sta actor_dir
+    sta act_dir
     bra @advance
 @junction:
-    ldy actor_node
-    lda (maze_ptr),y
+    lda act_c
+    sta node_c
+    lda act_r
+    sta node_r
+    jsr locate
+    lda (node_ptr),y
     sta mask
     and requested_dir
     beq @straight
     lda requested_dir
-    sta actor_dir
+    sta act_dir
     bra @advance
 @straight:
     lda mask
-    and actor_dir
+    and act_dir
     bne @advance
-    stz actor_dir
+    stz act_dir
 @advance:
     lda #2
     sta speed
@@ -748,56 +710,78 @@ deadline:      .res 2 ; route-dependent qualifying time in milliseconds
     beq @move
     dec speed
 @move:
+    ldx #0
     jsr advance_actor
-    lda actor_node
-    sta player_node
-    lda actor_next
-    sta player_next
-    lda actor_dir
-    sta player_dir
-    lda actor_progress
-    sta player_progress
-    jsr actor_position
-    lda position_x
-    sta player_x
-    lda position_y
-    sta player_y
-    rts
+    jmp actor_position
 .endproc
 
+; X: actor. Move it speed pixels along act_dir.
 .proc advance_actor
-    lda actor_dir
+    lda act_dir,x
     beq @done
-    lda actor_progress
+    lda act_prog,x
     bne @move
-    ldx actor_dir
-    lda direction_delta,x
-    clc
-    adc actor_node
-    sta actor_next
+    lda act_c,x
+    sta act_nc,x
+    lda act_r,x
+    sta act_nr,x
+    lda act_dir,x
+    cmp #RIGHT
+    bne @not_right
+    inc act_nc,x
+    bra @move
+@not_right:
+    cmp #LEFT
+    bne @not_left
+    dec act_nc,x
+    bra @move
+@not_left:
+    cmp #DOWN
+    bne @up
+    inc act_nr,x
+    bra @move
+@up:
+    dec act_nr,x
 @move:
     clc
-    lda actor_progress
+    lda act_prog,x
     adc speed
     cmp #32
     bcc @store
-    stz actor_progress
-    lda actor_next
-    sta actor_node
+    stz act_prog,x
+    lda act_nc,x
+    sta act_c,x
+    lda act_nr,x
+    sta act_r,x
     rts
 @store:
-    sta actor_progress
+    sta act_prog,x
 @done:
     rts
 .endproc
 
+; X: actor. Stand it on junction node_c/node_r.
+.proc place_actor
+    lda node_c
+    sta act_c,x
+    sta act_nc,x
+    sta goal_c,x
+    lda node_r
+    sta act_r,x
+    sta act_nr,x
+    sta goal_r,x
+    stz act_dir,x
+    stz act_prog,x
+    ; fall through
+.endproc
+; X: actor. World pixel from its junction, heading and progress.
 .proc actor_position
-    ldy actor_node
-    lda node_xs,y
-    sta position_x
-    lda node_ys,y
-    sta position_y
-    lda actor_dir
+    lda act_c,x
+    sta node_c
+    lda act_r,x
+    sta node_r
+    jsr node_point
+    lda act_dir,x
     cmp #RIGHT
     beq @right
     cmp #LEFT
@@ -806,30 +790,104 @@ deadline:      .res 2 ; route-dependent qualifying time in milliseconds
     beq @down
     cmp #UP
     beq @up
-    rts
+    bra @store
 @right:
     clc
-    lda position_x
-    adc actor_progress
-    sta position_x
-    rts
+    lda point_x
+    adc act_prog,x
+    sta point_x
+    bcc @store
+    inc point_x+1
+    bra @store
 @left:
     sec
-    lda position_x
-    sbc actor_progress
-    sta position_x
-    rts
+    lda point_x
+    sbc act_prog,x
+    sta point_x
+    bcs @store
+    dec point_x+1
+    bra @store
 @down:
     clc
-    lda position_y
-    adc actor_progress
-    sta position_y
-    rts
+    lda point_y
+    adc act_prog,x
+    sta point_y
+    bcc @store
+    inc point_y+1
+    bra @store
 @up:
     sec
-    lda position_y
-    sbc actor_progress
-    sta position_y
+    lda point_y
+    sbc act_prog,x
+    sta point_y
+    bcs @store
+    dec point_y+1
+@store:
+    lda point_x
+    sta actor_xl,x
+    lda point_x+1
+    sta actor_xh,x
+    lda point_y
+    sta actor_yl,x
+    lda point_y+1
+    sta actor_yh,x
+    rts
+.endproc
+
+; Junction node_c/node_r to its sprite's world pixel: 16 + 32 per junction.
+.proc node_point
+    lda node_c
+    lsr
+    lsr
+    lsr
+    sta point_x+1
+    lda node_c
+    asl
+    asl
+    asl
+    asl
+    asl
+    ora #16
+    sta point_x
+    lda node_r
+    lsr
+    lsr
+    lsr
+    sta point_y+1
+    lda node_r
+    asl
+    asl
+    asl
+    asl
+    asl
+    ora #16
+    sta point_y
+    rts
+.endproc
+
+; X: layout entry (0 spawn, 1-5 packets, 6 dock) to point_x/point_y.
+.proc layout_point
+    lda layout_c,x
+    sta node_c
+    lda layout_r,x
+    sta node_r
+    jmp node_point
+.endproc
+
+; node_c/node_r to node_ptr (its open directions) and dist_ptr; Y = 0.
+.proc locate
+    ldy node_r
+    lda row_offsets,y
+    ora node_c
+    sta node_ptr
+    sta dist_ptr
+    lda row_pages,y
+    clc
+    adc #>level_masks
+    sta node_ptr+1
+    adc #2
+    sta dist_ptr+1
+    ldy #0
     rts
 .endproc
 
@@ -842,127 +900,155 @@ deadline:      .res 2 ; route-dependent qualifying time in milliseconds
     and #3
     beq @done              ; First circuit guards move on three of four frames.
 @start:
-    stz actor_id
+    ldx #1
 @guard:
-    ldx actor_id
-    lda enemy_nodes,x
-    sta actor_node
-    lda enemy_nexts,x
-    sta actor_next
-    lda enemy_dirs,x
-    sta actor_dir
-    lda enemy_progress,x
-    sta actor_progress
+    lda act_prog,x
     bne @move
     jsr guard_choose
 @move:
     lda #1
     sta speed
     jsr advance_actor
-    ldx actor_id
-    lda actor_node
-    sta enemy_nodes,x
-    lda actor_next
-    sta enemy_nexts,x
-    lda actor_dir
-    sta enemy_dirs,x
-    lda actor_progress
-    sta enemy_progress,x
     jsr actor_position
-    ldx actor_id
-    lda position_x
-    sta enemy_x,x
-    lda position_y
-    sta enemy_y,x
-    inc actor_id
-    lda actor_id
-    cmp enemy_count
-    bne @guard
+    inx
+    cpx enemy_count
+    bcc @guard
+    beq @guard
 @done:
     rts
 .endproc
 
-; Junction steering uses ROM shortest-path tables, not a host-side pathfinder.
+; X: guard at a junction. Pick the open way, other than straight back, that
+; brings it nearest its target as the crow flies. Preserves X.
 .proc guard_choose
-    lda player_node
-    sta target_node
-    lda actor_id
-    cmp #1
-    bne @warden
-    lda player_next         ; Ambusher aims at the courier's next junction.
-    sta target_node
-    bra @legal
-@warden:
-    cmp #2
-    bne @patrol
-    lda player_node
-    ldx actor_node
-    jsr maze_distance
-    cmp #4
-    bcc @legal
-    ldx score
-    lda layout_nodes+1,x    ; Card warden; score 3 selects the dock.
-    sta target_node
-    bra @legal
-@patrol:
-    cmp #3
-    bne @hunter
-    lda ticks
-    lsr
-    lsr
-    lsr
-    lsr
-    lsr
-    lsr
-    tax
-    lda patrol_nodes,x
-    sta target_node
-    bra @legal
-@hunter:
-    cmp #4
-    bne @legal
-    lda player_next
-    sta target_node
-@legal:
-    ldy actor_node
-    lda (maze_ptr),y
+    stx actor_id
+    jsr guard_target
+    ldx actor_id
+    lda act_c,x
+    sta node_c
+    lda act_r,x
+    sta node_r
+    jsr locate
+    lda (node_ptr),y
     sta mask
-    ldx actor_dir
-    lda opposite_dir,x
+    ldy act_dir,x
+    lda opposite_dir,y
     eor #$ff
     and mask
-    beq @dead_end
-    sta mask              ; Avoid gratuitous reversals; dead ends may reverse.
-@dead_end:
+    beq @any
+    sta mask
+@any:
     lda #$ff
     sta best_distance
     stz best_dir
-    stz direction_index
+    ldy #0
 @choice:
-    ldx direction_index
-    lda direction_bits,x
+    lda direction_bits,y
     sta candidate_dir
     and mask
     beq @next
-    ldx candidate_dir
-    lda direction_delta,x
+    lda act_c,x
     clc
-    adc actor_node
-    tax
-    lda target_node
-    jsr maze_distance
+    adc direction_dc,y
+    sec
+    sbc target_c
+    ABS_A
+    sta temp
+    lda act_r,x
+    clc
+    adc direction_dr,y
+    sec
+    sbc target_r
+    ABS_A
+    clc
+    adc temp
     cmp best_distance
     bcs @next
     sta best_distance
     lda candidate_dir
     sta best_dir
 @next:
-    inc direction_index
-    lda direction_index
-    cmp #4
+    iny
+    cpy #4
     bne @choice
     lda best_dir
-    sta actor_dir
+    sta act_dir,x
+    rts
+.endproc
+
+; Guards take turns at four jobs. Hunters chase the courier, ambushers aim at
+; its next junction and wardens guard the current packet; each roams the
+; maze when the courier is out of its range. Sets target_c/target_r.
+.proc guard_target
+    lda act_c,x
+    sec
+    sbc act_c
+    ABS_A
+    sta temp
+    lda act_r,x
+    sec
+    sbc act_r
+    ABS_A
+    clc
+    adc temp
+    sta player_gap
+    txa
+    dec a
+    and #3
+    tay
+    lda guard_ranges,y
+    clc
+    adc level
+    cmp player_gap
+    bcc @far
+    beq @far
+    cpy #1
+    beq @ambush
+    lda act_c
+    sta target_c
+    lda act_r
+    sta target_r
+    rts
+@ambush:
+    lda act_nc
+    sta target_c
+    lda act_nr
+    sta target_r
+    rts
+@far:
+    cpy #2
+    bne @roam
+    ldy score
+    iny
+    lda layout_c,y
+    sta target_c
+    lda layout_r,y
+    sta target_r
+    rts
+@roam:
+    lda goal_c,x
+    cmp act_c,x
+    bne @wander
+    lda goal_r,x
+    cmp act_r,x
+    beq @new_goal
+@wander:
+    jsr random_byte        ; now and then give up on a goal it cannot reach
+    and #15
+    bne @use
+@new_goal:
+    jsr random_node
+    ldx actor_id
+    lda node_c
+    sta goal_c,x
+    lda node_r
+    sta goal_r,x
+@use:
+    ldx actor_id
+    lda goal_c,x
+    sta target_c
+    lda goal_r,x
+    sta target_r
     rts
 .endproc
 
@@ -1015,185 +1101,251 @@ deadline:      .res 2 ; route-dependent qualifying time in milliseconds
     lda #>jam_active
     sta text_ptr+1
 @print:
-    lda #<(TILES+3*40+9)
+    lda #<(HUD_TILES+3*64+3)
     sta tile_ptr
-    lda #>(TILES+3*40+9)
+    lda #>(HUD_TILES+3*64+3)
     sta tile_ptr+1
-    lda #$c0
+    lda #HUD_NAME
     sta text_color
     jmp print
 .endproc
 
-; Maximal-period 16-bit Galois LFSR. Eight steps mix each output byte.
-.proc random_byte
-    ldy #8
-@step:
-    lsr rng+1
-    ror rng
-    bcc @next
+.proc random_byte       ; 16-bit xorshift (7, 9, 8); rng is never zero
     lda rng+1
-    eor #$b4
-    sta rng+1
-@next:
-    dey
-    bne @step
+    lsr
     lda rng
+    ror
     eor rng+1
+    sta rng+1
+    ror
+    eor rng
+    sta rng
+    eor rng+1
+    sta rng+1
     rts
 .endproc
 
-.proc maze_distance
-    sta distance_source
-    stx distance_dest
-    lsr
-    lsr
-    lsr
-    sta distance_ptr+1
-    lda distance_source
-    asl
-    asl
-    asl
-    asl
-    asl
-    clc
-    adc dist_ptr
-    sta distance_ptr
-    lda distance_ptr+1
-    adc dist_ptr+1
-    sta distance_ptr+1
-    ldy distance_dest
-    lda (distance_ptr),y
+.proc random_node
+    jsr random_byte
+    and #COLUMNS-1
+    sta node_c
+@row:
+    jsr random_byte
+    and #15
+    cmp #ROWS
+    bcs @row
+    sta node_r
+    rts
+.endproc
+
+; Breadth-first distances, in junctions, from node_c/node_r to every junction.
+.proc bfs
+    lda #$ff
+    ldx #0
+@fill:
+    sta level_dist,x
+    sta level_dist+256,x
+    inx
+    bne @fill
+    jsr locate
+    lda #0
+    sta (dist_ptr),y
+    lda node_c
+    sta queue_c
+    lda node_r
+    sta queue_r
+    stz queue_head
+    lda #1
+    sta queue_tail
+@next:
+    ldx queue_head
+    cpx queue_tail
+    beq @done
+    lda queue_c,x
+    sta bfs_c
+    sta node_c
+    lda queue_r,x
+    sta bfs_r
+    sta node_r
+    inc queue_head
+    jsr locate
+    lda (dist_ptr),y
+    inc a
+    sta bfs_d
+    lda (node_ptr),y
+    sta bfs_mask
+    lsr bfs_mask
+    bcc @left
+    ldx bfs_c
+    inx
+    ldy bfs_r
+    jsr visit
+@left:
+    lsr bfs_mask
+    bcc @down
+    ldx bfs_c
+    dex
+    ldy bfs_r
+    jsr visit
+@down:
+    lsr bfs_mask
+    bcc @up
+    ldx bfs_c
+    ldy bfs_r
+    iny
+    jsr visit
+@up:
+    lsr bfs_mask
+    bcc @next
+    ldx bfs_c
+    ldy bfs_r
+    dey
+    jsr visit
+    bra @next
+@done:
+    rts
+.endproc
+
+; X/Y: a neighbor's column and row. Queue it if no distance is known yet.
+.proc visit
+    stx node_c
+    sty node_r
+    jsr locate
+    lda (dist_ptr),y
+    cmp #$ff
+    bne @seen
+    lda bfs_d
+    sta (dist_ptr),y
+    ldx queue_tail
+    lda node_c
+    sta queue_c,x
+    lda node_r
+    sta queue_r,x
+    inc queue_tail
+@seen:
     rts
 .endproc
 
 .proc random_layout
     ldx level
-    lda maze_masks_lo,x
-    sta maze_ptr
-    lda maze_masks_hi,x
-    sta maze_ptr+1
-    lda maze_distances_lo,x
-    sta dist_ptr
-    lda maze_distances_hi,x
-    sta dist_ptr+1
-    txa
+    lda level_masks_lo,x
+    sta source_ptr
+    lda level_masks_hi,x
+    sta source_ptr+1
+    ldy #0
+@low:
+    lda (source_ptr),y
+    sta level_masks,y
+    iny
+    bne @low
+    inc source_ptr+1
+@high:
+    lda (source_ptr),y
+    sta level_masks+256,y
+    iny
+    cpy #(COLUMNS*ROWS-256)
+    bne @high
+    lda level
+    asl
     clc
-    adc #2
+    adc #4
     sta enemy_count
-    ldx #31
-@init:
-    txa
-    sta slots,x
-    dex
-    bpl @init
-    ldx #31
-@shuffle:
-    stx random_base
-@pick:
-    jsr random_byte
-    and #31
-    cmp random_base
-    beq @swap
-    bcs @pick
-@swap:
-    tay
-    lda slots,x
-    pha
-    lda slots,y
-    sta slots,x
-    pla
-    sta slots,y
-    dex
-    bne @shuffle
+    ; Spawn, packets and dock: random junctions at least six steps apart
+    ; as the crow flies.
     stz object_index
-    stz scan_index
 @object:
-    ldx scan_index
-    lda slots,x
-    sta candidate_node
-    stz direction_index
+    jsr random_node
+    ldx #0
 @separate:
-    lda direction_index
-    cmp object_index
+    cpx object_index
     beq @accept
-    tax
-    lda layout_nodes,x
-    tax
-    lda candidate_node
-    jsr maze_distance
-    cmp #2
-    bcc @skip
-    inc direction_index
+    lda node_c
+    sec
+    sbc layout_c,x
+    ABS_A
+    sta temp
+    lda node_r
+    sec
+    sbc layout_r,x
+    ABS_A
+    clc
+    adc temp
+    cmp #6
+    bcc @object
+    inx
     bra @separate
 @accept:
-    ldx object_index
-    lda candidate_node
-    sta layout_nodes,x
-    tay
-    lda node_xs,y
-    sta layout_x,x
-    lda node_ys,y
-    sta layout_y,x
+    lda node_c
+    sta layout_c,x
+    lda node_r
+    sta layout_r,x
     inc object_index
-@skip:
-    inc scan_index
     lda object_index
-    cmp #5
+    cmp #PACKETS+2
     bne @object
-    stz actor_id
-    stz scan_index
+    ; Guards start at least eight junctions' walk from the courier.
+    lda layout_c
+    sta node_c
+    lda layout_r
+    sta node_r
+    jsr bfs
+    ldx #1
 @guard:
-    ldx scan_index
-    lda slots,x
-    sta candidate_node
-    tax
-    lda layout_nodes
-    jsr maze_distance
-    cmp #3
-    bcc @next_guard
-    ldx #4
+    stx actor_id
+@place:
+    jsr random_node
+    jsr locate
+    lda (dist_ptr),y
+    cmp #8
+    bcc @place
+    ldx #PACKETS+1
 @occupied:
-    lda candidate_node
-    cmp layout_nodes,x
-    beq @next_guard
+    lda node_c
+    cmp layout_c,x
+    bne @free
+    lda node_r
+    cmp layout_r,x
+    beq @place
+@free:
     dex
     bpl @occupied
     ldx actor_id
-    lda candidate_node
-    sta enemy_nodes,x
-    sta enemy_nexts,x
-    tay
-    lda node_xs,y
-    sta enemy_x,x
-    lda node_ys,y
-    sta enemy_y,x
-    stz enemy_dirs,x
-    stz enemy_progress,x
-    inc actor_id
-@next_guard:
-    inc scan_index
-    lda actor_id
-    cmp enemy_count
-    bne @guard
+    jsr place_actor
+    inx
+    cpx enemy_count
+    bcc @guard
+    beq @guard
+    ; The deadline follows the shortest route through every stop in order.
     stz route_length
     stz route_length+1
     stz object_index
 @leg:
     ldx object_index
-    lda layout_nodes,x
-    pha
-    lda layout_nodes+1,x
-    tax
-    pla
-    jsr maze_distance
+    beq @measure            ; the spawn's distances are already known
+    lda layout_c,x
+    sta node_c
+    lda layout_r,x
+    sta node_r
+    jsr bfs
+@measure:
+    ldx object_index
+    lda layout_c+1,x
+    sta node_c
+    lda layout_r+1,x
+    sta node_r
+    jsr locate
+    lda (dist_ptr),y
     clc
     adc route_length
     sta route_length
+    bcc @counted
+    inc route_length+1
+@counted:
     inc object_index
     lda object_index
-    cmp #4
+    cmp #PACKETS+1
     bne @leg
-    ldx #5
+    ldx #5                  ; 32 pixels per junction
 @pixels:
     asl route_length
     rol route_length+1
@@ -1203,6 +1355,7 @@ deadline:      .res 2 ; route-dependent qualifying time in milliseconds
     sta deadline
     lda #>2000
     sta deadline+1
+    stz deadline+2
     ldx level
     lda ms_per_pixel,x
     tax
@@ -1214,66 +1367,670 @@ deadline:      .res 2 ; route-dependent qualifying time in milliseconds
     lda deadline+1
     adc route_length+1
     sta deadline+1
+    bcc @next_budget
+    inc deadline+2
+@next_budget:
     dex
     bne @budget
     rts
 .endproc
 
-.proc draw_maze
-    ldx level
-    lda maze_tiles_lo,x
-    sta source_ptr
-    lda maze_tiles_hi,x
-    sta source_ptr+1
-    lda #<(TILES+7*40+4)
-    sta tile_ptr
-    lda #>(TILES+7*40+4)
-    sta tile_ptr+1
-    lda #16
-    sta row_count
-@row:
-    jsr attribute_pointer
-    ldy #0
-@tile:
-    lda (source_ptr),y
-    sta (tile_ptr),y
-    cmp #9
-    beq @wall
-    lda #$a0
-    bra @color
-@wall:
-    lda #$32
+; ---- The scrolling view ----
+
+; Camera, newly exposed map cells, scroll registers and every sprite.
+.proc update_view
+    jsr update_camera
+    ldx #0
+    jsr actor_world
+    lda ticks
+    and #8
+    lsr
+    lsr
+    lsr
+    sta SPRITES+SLOT_PLAYER+3
+    lda #4
+    ldx state
+    cpx #3
+    bne @player_color
+    lda #7
+@player_color:
+    sta SPRITES+SLOT_PLAYER+4
+    lda #1
+    sta sprite_flags
+    ldy #SLOT_PLAYER
+    jsr place_sprite
+    lda sx
+    sta player_sx
+    lda sx+1
+    sta player_sx+1
+    lda sy
+    sta player_sy
+    lda sy+1
+    sta player_sy+1
+    ; Guards.
+    ldx #1
+@guard:
+    phx
+    jsr actor_world
+    plx
+    txa
+    clc
+    adc #3
+    asl
+    asl
+    asl
+    tay
+    lda SPRITES+SLOT_PLAYER+3
+    ora #4
+    sta SPRITES+3,y
+    lda guard_colors-1,x
+    pha
+    lda jam_timer
+    beq @color
+    pla
+    lda #11
+    pha
 @color:
-    sta (attr_ptr),y
-    iny
-    cpy #32
-    bne @tile
+    pla
+    sta SPRITES+4,y
+    phx
+    jsr place_sprite
+    plx
+    inx
+    cpx enemy_count
+    bcc @guard
+    beq @guard
+    ; Dock, then the packet; the last one placed is the current objective.
+    ldx #PACKETS+1
+    jsr layout_world
+    lda #6
+    ldx score
+    cpx #PACKETS
+    bne @locked
+    lda #7
+@locked:
+    sta SPRITES+SLOT_DOCK+3
+    ldy #SLOT_DOCK
+    jsr place_sprite
+    php
+    lda score
+    cmp #PACKETS
+    bne @packet
+    stz SPRITES+SLOT_PACKET+5
+    plp
+    bra @arrow
+@packet:
+    plp
+    ldx score
+    inx
+    jsr layout_world
+    lda SPRITES+SLOT_PLAYER+3
+    ora #2
+    sta SPRITES+SLOT_PACKET+3
+    ldy #SLOT_PACKET
+    jsr place_sprite
+@arrow:
+    bcc @off_screen
+    stz SPRITES+SLOT_ARROW+5
+    rts
+@off_screen:
+    jmp place_arrow
+.endproc
+
+.proc actor_world       ; X: actor to point_x/point_y
+    lda actor_xl,x
+    sta point_x
+    lda actor_xh,x
+    sta point_x+1
+    lda actor_yl,x
+    sta point_y
+    lda actor_yh,x
+    sta point_y+1
+    rts
+.endproc
+
+.proc layout_world      ; X: layout entry to point_x/point_y
+    jmp layout_point
+.endproc
+
+; point_x/point_y in the world to sprite Y's registers, enabled with
+; sprite_flags when any of it is in view. Leaves its view position in sx/sy;
+; carry set when visible.
+.proc place_sprite
+    sec
+    lda point_x
+    sbc cam_x
+    sta sx
+    lda point_x+1
+    sbc cam_x+1
+    sta sx+1
+    sec
+    lda point_y
+    sbc cam_y
+    sta sy
+    lda point_y+1
+    sbc cam_y+1
+    sta sy+1
+    jsr in_view
+    bcc @hidden
+    lda sx
+    sta SPRITES,y
+    lda sx+1
+    and #1
+    sta SPRITES+1,y
+    lda sy
     clc
-    lda source_ptr
-    adc #32
+    adc #HUD_HEIGHT
+    sta SPRITES+2,y
+    lda sprite_flags
+    sta SPRITES+5,y
+    sec
+    rts
+@hidden:
+    lda #0
+    sta SPRITES+5,y
+    clc
+    rts
+.endproc
+
+; Carry set when a sprite at sx/sy overlaps the view: X -15..319, Y -15..171.
+.proc in_view
+    lda sx+1
+    beq @x_ok
+    cmp #1
+    bne @x_negative
+    lda sx
+    cmp #<320
+    bcs @out
+    bra @x_ok
+@x_negative:
+    cmp #$ff
+    bne @out
+    lda sx
+    cmp #$f1
+    bcc @out
+@x_ok:
+    lda sy+1
+    beq @y_positive
+    cmp #$ff
+    bne @out
+    lda sy
+    cmp #$f1
+    bcc @out
+    sec
+    rts
+@y_positive:
+    lda sy
+    cmp #VIEW_HEIGHT
+    bcs @out
+    sec
+    rts
+@out:
+    clc
+    rts
+.endproc
+
+; The objective is off screen: point at it from the edge of the view.
+.proc place_arrow
+    ; X: clamp to 4..300.
+    lda sx+1
+    bmi @left_edge
+    bne @right_edge
+    lda sx
+    cmp #4
+    bcs @x_store
+@left_edge:
+    lda #4
+    stz SPRITES+SLOT_ARROW+1
+    bra @x_done
+@right_edge:
+    cmp #1
+    bne @x_max
+    lda sx
+    cmp #<300
+    bcs @x_max
+    sta SPRITES+SLOT_ARROW
+    lda #1
+    sta SPRITES+SLOT_ARROW+1
+    bra @y
+@x_max:
+    lda #<300
+    sta SPRITES+SLOT_ARROW
+    lda #1
+    sta SPRITES+SLOT_ARROW+1
+    bra @y
+@x_store:
+    stz SPRITES+SLOT_ARROW+1
+@x_done:
+    sta SPRITES+SLOT_ARROW
+@y:
+    ; Y: clamp to 2..VIEW_HEIGHT-18.
+    lda sy+1
+    bmi @top
+    bne @bottom
+    lda sy
+    cmp #VIEW_HEIGHT-18
+    bcs @bottom
+    cmp #2
+    bcs @y_store
+@top:
+    lda #2
+    bra @y_store
+@bottom:
+    lda #VIEW_HEIGHT-18
+@y_store:
+    clc
+    adc #HUD_HEIGHT
+    sta SPRITES+SLOT_ARROW+2
+    ; Direction from the courier: flips select left and up.
+    lda #1
+    sta sprite_flags
+    sec
+    lda sx
+    sbc player_sx
+    sta diff
+    lda sx+1
+    sbc player_sx+1
+    jsr saturate
+    bcc @dx_positive
+    lda #3
+    sta sprite_flags
+@dx_positive:
+    lda temp
+    sta point_x             ; |dx|, at most 255
+    sec
+    lda sy
+    sbc player_sy
+    sta diff
+    lda sy+1
+    sbc player_sy+1
+    jsr saturate
+    bcc @dy_positive
+    lda sprite_flags
+    ora #4
+    sta sprite_flags
+@dy_positive:
+    lda temp
+    sta point_y             ; |dy|
+    lsr
+    cmp point_x
+    bcs @not_horizontal     ; |dy|/2 >= |dx|: vertical or diagonal
+    lda point_x
+    lsr
+    cmp point_y
+    bcs @horizontal_check
+    lda #10                 ; neither axis dominates
+    bra @pattern
+@horizontal_check:
+    ; |dx|/2 >= |dy|: horizontal
+    lda #8
+    bra @pattern
+@not_horizontal:
+    lda #9
+@pattern:
+    sta SPRITES+SLOT_ARROW+3
+    lda ticks
+    and #8
+    beq @bright
+    lda #5
+    bra @color
+@bright:
+    lda #15
+@color:
+    sta SPRITES+SLOT_ARROW+4
+    lda sprite_flags
+    sta SPRITES+SLOT_ARROW+5
+    rts
+.endproc
+
+; A:diff is a signed 16-bit difference. temp = its size, at most 255; carry
+; set when it is negative.
+.proc saturate
+    bmi @negative
+    bne @big
+    lda diff
+    sta temp
+    clc
+    rts
+@big:
+    lda #255
+    sta temp
+    clc
+    rts
+@negative:
+    cmp #$ff
+    bne @big_negative
+    lda diff
+    beq @big_negative
+    eor #$ff
+    inc a
+    sta temp
+    sec
+    rts
+@big_negative:
+    lda #255
+    sta temp
+    sec
+    rts
+.endproc
+
+; Follow the courier, clamped to the world, and draw the map cells that
+; scrolling exposes: at two pixels a frame that is at most one column and
+; one row.
+.proc update_camera
+    sec
+    lda actor_xl
+    sbc #<CAM_LEAD_X
+    sta cam_x
+    lda actor_xh
+    sbc #>CAM_LEAD_X
+    sta cam_x+1
+    bcs @x_low_ok
+    stz cam_x
+    stz cam_x+1
+    bra @x_done
+@x_low_ok:
+    lda cam_x+1
+    cmp #>CAM_MAX_X
+    bcc @x_done
+    bne @x_max
+    lda cam_x
+    cmp #<(CAM_MAX_X+1)
+    bcc @x_done
+@x_max:
+    lda #<CAM_MAX_X
+    sta cam_x
+    lda #>CAM_MAX_X
+    sta cam_x+1
+@x_done:
+    sec
+    lda actor_yl
+    sbc #<CAM_LEAD_Y
+    sta cam_y
+    lda actor_yh
+    sbc #>CAM_LEAD_Y
+    sta cam_y+1
+    bcs @y_low_ok
+    stz cam_y
+    stz cam_y+1
+    bra @y_done
+@y_low_ok:
+    lda cam_y+1
+    bne @y_max
+    lda cam_y
+    cmp #CAM_MAX_Y+1
+    bcc @y_done
+@y_max:
+    lda #CAM_MAX_Y
+    sta cam_y
+    stz cam_y+1
+@y_done:
+    lda cam_x
+    sta new_tx
+    lda cam_x+1
+    lsr
+    ror new_tx
+    lsr
+    ror new_tx
+    lsr
+    ror new_tx
+    lda cam_y
+    lsr
+    lsr
+    lsr
+    sta new_ty
+    lda view_tx
+    cmp #$ff
+    beq @full
+    lda view_ty
+    sta old_ty
+    lda new_ty
+    sta view_ty
+    lda new_tx
+    sec
+    sbc view_tx
+    sta step
+    lda new_tx
+    sta view_tx
+    lda step
+    beq @rows
+    cmp #1
+    bne @not_right
+    lda view_tx
+    clc
+    adc #VIEW_COLUMNS-1
+    jsr draw_column
+    bra @rows
+@not_right:
+    cmp #$ff
+    bne @full
+    lda view_tx
+    jsr draw_column
+@rows:
+    lda view_ty
+    sec
+    sbc old_ty
+    beq @scroll
+    cmp #1
+    bne @not_down
+    lda view_ty
+    clc
+    adc #VIEW_ROWS-1
+    jsr draw_row
+    bra @scroll
+@not_down:
+    cmp #$ff
+    bne @full
+    lda view_ty
+    jsr draw_row
+    bra @scroll
+@full:
+    lda new_tx
+    sta view_tx
+    lda new_ty
+    sta view_ty
+    sta row_count
+@redraw:
+    lda row_count
+    jsr draw_row
+    inc row_count
+    lda row_count
+    sec
+    sbc view_ty
+    cmp #VIEW_ROWS
+    bne @redraw
+@scroll:
+    ; New cells are drawn before the scroll that shows them; the registers
+    ; take effect at the end of the frame.
+    lda cam_x
+    sta SCROLL_X
+    lda cam_x+1
+    and #1
+    sta SCROLL_X_HI
+    lda cam_y
+    sec
+    sbc #HUD_HEIGHT
+    sta SCROLL_Y
+    rts
+.endproc
+
+.proc draw_column       ; A: world tile column, over the view's rows
+    sta draw_tx
+    lda view_ty
+    sta draw_ty
+    ldx #VIEW_ROWS
+@cell:
+    lda draw_ty
+    jsr row_setup
+    jsr put_tile
+    inc draw_ty
+    dex
+    bne @cell
+    rts
+.endproc
+
+.proc draw_row          ; A: world tile row, over the view's columns
+    jsr row_setup
+    lda view_tx
+    sta draw_tx
+    ldx #VIEW_COLUMNS
+@cell:
+    jsr put_tile
+    inc draw_tx
+    dex
+    bne @cell
+    rts
+.endproc
+
+; A: world tile row. Point map_ptr and source_ptr at its map row (tiles and
+; colors; the map wraps every 64 x 32 cells) and node_ptr at its junction
+; row; row_class is 0 for the upper half of a junction block, 2 for the lower
+; half and $ff for border. A junction is a 4 x 4 tile block: floor top-left,
+; corridors right and below when open, wall bottom-right. Preserves X.
+.proc row_setup
+    sta draw_ty
+    and #31
+    tay
+    lda map_row_lo,y
+    sta map_ptr
     sta source_ptr
-    bcc @dest
-    inc source_ptr+1
-@dest:
+    lda map_row_hi,y
+    sta map_ptr+1
     clc
-    lda tile_ptr
-    adc #40
-    sta tile_ptr
-    bcc @next
-    inc tile_ptr+1
-@next:
-    dec row_count
-    bne @row
+    adc #8
+    sta source_ptr+1
+    lda draw_ty
+    sec
+    sbc #2
+    cmp #ROWS*4-2
+    bcs @border             ; below 2 wraps too
+    tay
+    and #2
+    sta row_class
+    beq @upper
+    lda #DOWN
+    bra @edge
+@upper:
+    lda #RIGHT
+@edge:
+    sta edge_bit
+    tya
+    lsr
+    lsr
+    tay
+    lda row_offsets,y
+    sta node_ptr
+    lda row_pages,y
+    clc
+    adc #>level_masks
+    sta node_ptr+1
+    rts
+@border:
+    lda #$ff
+    sta row_class
+    rts
+.endproc
+
+; Draw world tile draw_tx of the row_setup row into its map cell. Preserves X.
+.proc put_tile
+    lda row_class
+    bmi @border
+    lda draw_tx
+    sec
+    sbc #2
+    cmp #COLUMNS*4-2
+    bcs @border
+    tay
+    and #2
+    eor row_class
+    bne @edge               ; upper right or lower left: a corridor
+    lda row_class
+    bne @wall
+    bra @floor
+@edge:
+    tya
+    lsr
+    lsr
+    tay
+    lda (node_ptr),y
+    and edge_bit
+    beq @wall
+@floor:
+    lda #FLOOR_TILE
+    ldy #FLOOR_ATTR
+    bra @store
+@wall:
+    lda #WALL_TILE
+    ldy #WALL_ATTR
+    bra @store
+@border:
+    lda #BORDER_TILE
+    ldy #BORDER_ATTR
+@store:
+    sty draw_attr
+    pha
+    lda draw_tx
+    and #63
+    tay
+    pla
+    sta (map_ptr),y
+    lda draw_attr
+    sta (source_ptr),y
+    rts
+.endproc
+
+; ---- Contact ----
+
+; X: actor. Carry set when it is within near_limit of the courier on both
+; axes. Preserves X.
+.proc actor_near
+    lda actor_xl,x
+    sta point_x
+    lda actor_xh,x
+    sta point_x+1
+    lda actor_yl,x
+    sta point_y
+    lda actor_yh,x
+    sta point_y+1
+    ; fall through
+.endproc
+.proc player_near
+    sec
+    lda actor_xl
+    sbc point_x
+    sta diff
+    lda actor_xh
+    sbc point_x+1
+    jsr saturate
+    lda temp
+    cmp near_limit
+    bcs @far
+    sec
+    lda actor_yl
+    sbc point_y
+    sta diff
+    lda actor_yh
+    sbc point_y+1
+    jsr saturate
+    lda temp
+    cmp near_limit
+    bcs @far
+    sec
+    rts
+@far:
+    clc
     rts
 .endproc
 
 .proc check_deadline
-    LATCH_TIMER LEVEL_TIMER
-    lda LEVEL_TIMER+1
+    lda LEVEL_TIMER+1       ; Reading low latches both upper bytes in hardware.
     sta time_work
     lda LEVEL_TIMER+2
     sta time_work+1
     lda LEVEL_TIMER+3
+    sta time_work+2
+    cmp deadline+2
+    bcc @safe
     bne @expired
     lda time_work+1
     cmp deadline+1
@@ -1300,123 +2057,7 @@ deadline:      .res 2 ; route-dependent qualifying time in milliseconds
     rts
 .endproc
 
-.proc near_target
-    lda #12
-    sta near_limit
-    bra within_target
-.endproc
-.proc near_guard
-    lda #32
-    sta near_limit
-.endproc
-.proc within_target
-    lda player_x
-    sec
-    sbc target_x
-    bcs @x_positive
-    eor #$ff
-    clc
-    adc #1
-@x_positive:
-    cmp near_limit
-    bcs @far
-    lda player_y
-    sec
-    sbc target_y
-    bcs @y_positive
-    eor #$ff
-    clc
-    adc #1
-@y_positive:
-    cmp near_limit
-    bcs @far
-    sec
-    rts
-@far:
-    clc
-    rts
-.endproc
-
-.proc sprite_x
-    clc
-    adc #32
-    sta SPRITES,x
-    lda #0
-    adc #0
-    sta SPRITES+1,x
-    rts
-.endproc
-
-.proc update_sprites
-    ldx #0
-    lda player_x
-    jsr sprite_x
-    lda player_y
-    clc
-    adc #56
-    sta SPRITES+2
-    lda ticks
-    and #8
-    lsr
-    lsr
-    lsr
-    sta SPRITES+3
-    lda #4
-    ldx state
-    cpx #3
-    bne @player_color
-    lda #7
-@player_color:
-    sta SPRITES+4
-    ldx #8
-    lda packet_x
-    jsr sprite_x
-    lda packet_y
-    clc
-    adc #56
-    sta SPRITES+10
-    lda SPRITES+3
-    ora #2
-    sta SPRITES+11
-    stz actor_id
-@guard:
-    ldy actor_id
-    ldx enemy_sprite_offsets,y
-    lda enemy_x,y
-    jsr sprite_x
-    lda enemy_y,y
-    clc
-    adc #56
-    sta SPRITES+2,x
-    lda SPRITES+3
-    ora #4
-    sta SPRITES+3,x
-    lda enemy_colors,y
-    ldy jam_timer
-    beq @color
-    lda #11
-@color:
-    sta SPRITES+4,x
-    inc actor_id
-    lda actor_id
-    cmp enemy_count
-    bne @guard
-    ldx #56
-    lda dock_x
-    jsr sprite_x
-    lda dock_y
-    clc
-    adc #56
-    sta SPRITES+58
-    lda #6
-    ldx score
-    cpx #3
-    bne @dock_pattern
-    lda #7
-@dock_pattern:
-    sta SPRITES+59
-    rts
-.endproc
+; ---- Status bar ----
 
 .proc stop_times
     stz LEVEL_TIMER
@@ -1425,39 +2066,35 @@ deadline:      .res 2 ; route-dependent qualifying time in milliseconds
 .endproc
 
 .proc draw_times
-    lda #<(TILES+5*40)
-    sta tile_ptr
-    lda #>(TILES+5*40)
-    sta tile_ptr+1
     ldx #0
-    ldy #0
-    jsr draw_clock
-    ldx #4
-    ldy #17
+    jsr draw_one_time
+    ldx #1
+    ; fall through
+.endproc
+.proc draw_one_time     ; X: 0 the circuit clock, 1 the total
+    lda #<(HUD_TILES+2*64)
+    sta tile_ptr
+    lda #>(HUD_TILES+2*64)
+    sta tile_ptr+1
+    ldy clock_columns,x
+    lda clock_timers,x
+    tax
     jmp draw_clock
 .endproc
+clock_columns: .byte 0,17
+clock_timers:  .byte 0,4
 
 .proc draw_limit
-    lda #<(TILES+21)
+    lda #<(HUD_TILES+1*64)
     sta tile_ptr
-    lda #>(TILES+21)
-    sta tile_ptr+1
-    lda #<limit_label
-    sta text_ptr
-    lda #>limit_label
-    sta text_ptr+1
-    lda #$50
-    sta text_color
-    jsr print
-    lda #<TILES
-    sta tile_ptr
-    lda #>TILES
+    lda #>(HUD_TILES+1*64)
     sta tile_ptr+1
     lda deadline
     sta time_work
     lda deadline+1
     sta time_work+1
-    stz time_work+2
+    lda deadline+2
+    sta time_work+2
     lda #18
     sta hud_offset
     jmp format_time
@@ -1467,9 +2104,6 @@ deadline:      .res 2 ; route-dependent qualifying time in milliseconds
 ; Decimal place subtraction is bounded (at most nine per place), no drift.
 .proc draw_clock
     sty hud_offset
-.ifdef ENHANCED
-    sta LEVEL_TIMER+IO_TIMER_LOW,x  ; hold the count; the value written does not matter
-.endif
     lda LEVEL_TIMER+1,x     ; Reading low latches both upper bytes in hardware.
     sta time_work
     lda LEVEL_TIMER+2,x
@@ -1519,9 +2153,7 @@ deadline:      .res 2 ; route-dependent qualifying time in milliseconds
     cpx #6
     bne @digit
     ; After removing tens, the remainder is the ones digit already.
-    ; Avoid up to nine redundant 24-bit subtractions per clock display.
-    ldy hud_offset
-    tya
+    lda hud_offset
     clc
     adc #16
     tay
@@ -1531,17 +2163,9 @@ deadline:      .res 2 ; route-dependent qualifying time in milliseconds
     rts
 .endproc
 
+; ---- Sound and reporting ----
+
 .proc play_sound
-.ifdef ENHANCED
-    lda note_lo,x                    ; one voice, the same level on both sides
-    sta IO_VOICE0+IO_VOICE_STEP_LOW
-    lda note_hi,x
-    sta IO_VOICE0+IO_VOICE_STEP_HIGH
-    lda #$66
-    sta IO_VOICE0+IO_VOICE_VOLUME
-    lda #IO_MODE_GATE
-    sta IO_VOICE0+IO_VOICE_MODE
-.else
     lda note_lo,x
     sta TONE_L
     sta TONE_R
@@ -1554,7 +2178,6 @@ deadline:      .res 2 ; route-dependent qualifying time in milliseconds
     lda #1
     sta TONE_L+3
     sta TONE_R+3
-.endif
     lda #8
     cpx #3
     bcc @duration
@@ -1569,7 +2192,8 @@ deadline:      .res 2 ; route-dependent qualifying time in milliseconds
     beq @done
     dec sound_timer
     bne @done
-    SOUND_OFF
+    stz TONE_L+3
+    stz TONE_R+3
 @done:
     rts
 .endproc
@@ -1598,58 +2222,82 @@ deadline:      .res 2 ; route-dependent qualifying time in milliseconds
     rti
 .endproc
 
-.ifdef ENHANCED
-.include "courier-enhanced.s"
-.endif
-
 .segment "RODATA"
 title:        .asciiz "CIRCUIT COURIER"
-subtitle:     .asciiz "DELIVER DATA. DODGE THE GUARD."
+subtitle:     .asciiz "DELIVER DATA. DODGE THE GUARDS."
+goal_text:    .asciiz "FIVE PACKETS THEN THE DOCK"
+arrow_text:   .asciiz "ARROWS POINT THE WAY"
 instructions: .asciiz "ARROWS STEER  Z JAM  X SLOW"
-score_label:  .asciiz "PACKETS 0/3"
-level_label:  .asciiz "LEVEL 1/4"
-time_label:   .asciiz "TIME 00:00.000  TOTAL 00:00.000"
 prompt:       .asciiz "PRESS A TO CONNECT"
-lost_message: .asciiz "LINK LOST - A RETRY"
-timeout_message: .asciiz "TOO SLOW - A RETRY"
-limit_label: .asciiz "BEAT 00:00.000"
-clear_message_text: .asciiz "CIRCUIT CLEAR - A NEXT"
-win_message:  .asciiz "ALL DELIVERED! A REPLAY"
+title_text_lo: .byte <title,<subtitle,<goal_text,<arrow_text,<instructions,<prompt
+title_text_hi: .byte >title,>subtitle,>goal_text,>arrow_text,>instructions,>prompt
+title_at_lo:  .byte <(TILES+6*64+12),<(TILES+8*64+4),<(TILES+11*64+6),<(TILES+13*64+10)
+              .byte <(TILES+20*64+6),<(TILES+16*64+11)
+title_at_hi:  .byte >(TILES+6*64+12),>(TILES+8*64+4),>(TILES+11*64+6),>(TILES+13*64+10)
+              .byte >(TILES+20*64+6),>(TILES+16*64+11)
+title_colors: .byte $f0,$c0,$50,$50,$c0,$f0
+title_rows_lo:
+    .repeat 22, row
+    .byte <(TILES+(row+2)*64)
+    .endrepeat
+title_rows_hi:
+    .repeat 22, row
+    .byte >(TILES+(row+2)*64)
+    .endrepeat
+guards_label: .asciiz "GUARDS"
+level_label:  .asciiz "LEVEL 1/4"
+score_label:  .asciiz "PACKETS 0/5"
+time_label:   .asciiz "TIME 00:00.000  TOTAL 00:00.000"
+limit_label:  .asciiz "BEAT 00:00.000"
+hud_text_lo:  .byte <guards_label,<level_label,<score_label,<time_label,<limit_label
+hud_text_hi:  .byte >guards_label,>level_label,>score_label,>time_label,>limit_label
+hud_at_lo:    .byte <(HUD_TILES+21),<(HUD_TILES+31),<(HUD_TILES+1*64+3),<(HUD_TILES+2*64+3),<(HUD_TILES+1*64+21)
+hud_at_hi:    .byte >(HUD_TILES+21),>(HUD_TILES+31),>(HUD_TILES+1*64+3),>(HUD_TILES+2*64+3),>(HUD_TILES+1*64+21)
+hud_colors:   .byte HUD_LABEL,HUD_LABEL,HUD_LABEL,HUD_LABEL,HUD_LABEL
+lost_message: .asciiz "LINK LOST - A RETRY       "
+timeout_message: .asciiz "TOO SLOW - A RETRY        "
+clear_message_text: .asciiz "CIRCUIT CLEAR - A NEXT    "
+win_message:  .asciiz "ALL DELIVERED! A REPLAY   "
+jam_ready:    .asciiz "JAM READY - Z TO PULSE    "
+jam_wait:     .asciiz "JAM RECHARGING            "
+jam_active:   .asciiz "NETWORK JAMMED            "
 ms_per_pixel: .byte 18,17,16,15
-direction_bits: .byte 1,2,4,8
-direction_delta: .byte 0,1,255,0,8,0,0,0,248
+direction_bits: .byte RIGHT,LEFT,DOWN,UP
+direction_dc: .byte 1,$ff,0,0
+direction_dr: .byte 0,0,1,$ff
 opposite_dir: .byte 0,2,1,0,8,0,0,0,4
-enemy_sprite_offsets: .byte 16,24,32,40,48
-enemy_colors: .byte 7,8,6,9,13
-patrol_nodes: .byte 0,7,31,24
+guard_colors: .byte 7,8,6,9,14,7,8,6,9,14
+guard_ranges: .byte 9,8,4,4  ; hunter, ambusher, warden, roamer: junctions, plus the level
 jam_cooldowns: .byte 150,180,210,240
-node_xs: .byte 0,32,64,96,128,160,192,224,0,32,64,96,128,160,192,224
-         .byte 0,32,64,96,128,160,192,224,0,32,64,96,128,160,192,224
-node_ys: .byte 0,0,0,0,0,0,0,0,32,32,32,32,32,32,32,32
-         .byte 64,64,64,64,64,64,64,64,96,96,96,96,96,96,96,96
-guards_label: .asciiz "GUARDS 2"
-jam_ready: .asciiz "JAM READY - Z TO PULSE   "
-jam_wait: .asciiz "JAM RECHARGING          "
-jam_active: .asciiz "NETWORK JAMMED          "
+row_offsets:  .byte 0,32,64,96,128,160,192,224,0,32,64,96
+row_pages:    .byte 0,0,0,0,0,0,0,0,1,1,1,1
+map_row_lo:
+    .repeat 32, row
+    .byte <(TILES+row*64)
+    .endrepeat
+map_row_hi:
+    .repeat 32, row
+    .byte >(TILES+row*64)
+    .endrepeat
 level_colors_lo: .byte <$277,<$637,<$653,<$357
 level_colors_hi: .byte >$277,>$637,>$653,>$357
 level_names_lo: .byte <level_1,<level_2,<level_3,<level_4
 level_names_hi: .byte >level_1,>level_2,>level_3,>level_4
-level_1: .asciiz "1 - BOOT SECTOR               "
-level_2: .asciiz "2 - MIRROR BUS                "
-level_3: .asciiz "3 - REVERSE FLOW              "
-level_4: .asciiz "4 - CROSS CIRCUIT             "
+level_1: .asciiz "BOOT SECTOR"
+level_2: .asciiz "MIRROR BUS"
+level_3: .asciiz "REVERSE FLOW"
+level_4: .asciiz "CROSS CIRCUIT"
 digit_columns: .byte 8,9,11,12,14,15
 time_units_lo:  .byte <600000,<60000,<10000,<1000,<100,<10
 time_units_mid: .byte >600000,>60000,>10000,>1000,>100,>10
 time_units_hi:  .byte (600000>>16),(60000>>16),0,0,0,0
-note_lo:      .byte <NOTE(1396),<NOTE(1759),<NOTE(2092),<NOTE(2793),<NOTE(347)
-note_hi:      .byte >NOTE(1396),>NOTE(1759),>NOTE(2092),>NOTE(2793),>NOTE(347)
+note_lo:      .byte <1396,<1759,<2092,<2793,<347
+note_hi:      .byte >1396,>1759,>2092,>2793,>347
 ; RGB444, little-endian per entry.
 colors: .word $012,$001,$245,$277,$7ec,$fe9,$f94,$e67
         .word $a7b,$37b,$234,$acd,$467,$ca6,$fbc,$efe
 
-.include "maze-data.inc"
+.include "level-data.inc"
 
 .segment "VECTORS"
     .word nmi_handler, reset, irq_handler

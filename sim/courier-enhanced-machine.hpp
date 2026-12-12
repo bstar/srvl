@@ -58,7 +58,7 @@ public:
 
     Console() {
         font=read_hex(COURIER_FONT_FILE,2048);
-        sprite_rows=read_hex(COURIER_SPRITE_FILE,128);
+        sprite_rows=read_hex(COURIER_SPRITE_FILE,256);
         model.clk=0;model.memory_clk=0;model.video_clk=0;model.audio_clk=0;model.buttons=0;model.dq_in=0;
         reset();
     }
