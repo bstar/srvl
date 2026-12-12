@@ -17,23 +17,31 @@ The master clock is 6,288,000 Hz. The raster is 400×262 clocks, with a native
 in the host frontend. Tile/attribute fetch and font lookup occupy two pipeline
 stages; sync, display enable, and coordinates receive the same delay.
 
-The tile map has 40 columns and 26 rows; the last tile row is only partly visible.
-Each of its 1,040 active cells has an 8-bit tile/glyph ID and an 8-bit attribute:
-foreground palette index in the upper nibble, background in the lower nibble.
-The banks reserve 2,048 entries each. The original 256-glyph 8×8 mask ROM occupies
-2 KiB. Eight sprites each select one of eight 16×16 two-bit masks, with transparent,
-shadow (palette 1), body (selected palette), and highlight (palette 15) inks.
-Slot 0 has highest priority. Sprite ROM occupies 512 bytes. Eight sprite slots
-share those eight patterns; the game assigns slots 0/1 to courier/card, 2–6 to
-guards and 7 to the delivery dock.
+The tile map has 64 columns and 32 rows of 8×8 cells, 512×256 pixels, and
+wraps in both directions. Each cell has an 8-bit tile/glyph ID and an 8-bit
+attribute: foreground palette index in the upper nibble, background in the lower
+nibble. The raster reads the map at `(x + scroll X, y + scroll Y)`, so the
+visible 320×204 window can sit anywhere on it; firmware redraws the cells that
+scroll into view. A separate 64×8-cell status bank is shown unscrolled on the
+first *status lines* lines of each frame, and sprites are hidden there. Scroll
+and status-line registers are copied for the raster at the end of each frame,
+so a frame never tears.
+
+The original 256-glyph 8×8 mask ROM occupies 2 KiB. Sixteen sprites each select
+one of sixteen 16×16 two-bit masks, with transparent, shadow (palette 1), body
+(selected palette), and highlight (palette 15) inks. Slot 0 has highest priority.
+Sprite ROM occupies 1 KiB. Sprite X wraps at 512, so X 497–511 places a sprite
+partly off the left edge.
 
 ## Prototype memory map
 
 | Range | Purpose |
 | --- | --- |
 | `$0000–$1FFF` | 8 KiB work RAM, including zero page and stack |
-| `$2000–$27FF` | Tile/glyph IDs |
-| `$2800–$2FFF` | Tile attributes |
+| `$2000–$27FF` | Map tile/glyph IDs, row × 64 + column |
+| `$2800–$2FFF` | Map attributes, same layout |
+| `$3000–$31FF` | Status bank tile/glyph IDs, row × 64 + column |
+| `$3800–$39FF` | Status bank attributes |
 | `$4000–$401F` | 16 palette entries, two bytes each |
 | `$4020` | Display enable, bit 0 |
 | `$4021–$4022` | Beam Y, low byte and bit 8 |
@@ -41,18 +49,22 @@ guards and 7 to the delivery dock.
 | `$4024` | Frame IRQ pending, bit 0; write 1 to acknowledge |
 | `$4025–$4026` | Frame counter, low/high bytes |
 | `$4027` | Frame-wait request/readback, bit 0 |
+| `$4028–$4029` | Scroll X, low byte and bit 8 |
+| `$402A` | Scroll Y |
+| `$402B` | Status lines: lines above this one show the status bank |
 | `$4030` | Frame-latched controller bits |
 | `$403F` | General software diagnostic latch |
 | `$4040–$4043` | Level millisecond stopwatch: control, low byte, latched middle/high |
 | `$4044–$4047` | Total millisecond stopwatch, same register layout |
-| `$4100–$413F` | Eight sprites, eight registers each |
+| `$4100–$417F` | Sixteen sprites, eight registers each |
 | `$4300–$4307` | Left voice |
 | `$4308–$430F` | Right voice |
 | `$8000–$FFFF` | 32 KiB ROM; writes ignored |
 
+Map, status, palette, sprite and scroll registers read back what was written.
 Unmapped reads return zero; unmapped writes have no effect. RAM/VRAM contents
 are not cleared by reset. The ROM initializes its working state and VRAM before
-enabling the display. Reset clears peripheral controls, palette, sprites, pending
+enabling the display. Reset clears peripheral controls, palette, sprites, scroll, pending
 IRQ, diagnostic latch, stopwatch state, and audio state. ROM reads are combinational; CPU data
 is available on dummy cycles too.
 
@@ -69,7 +81,7 @@ The offsets below are relative to `$4100 + slot×8`.
 | 0 | X low byte |
 | 1 | X bit 8 in bit 0 |
 | 2 | Y |
-| 3 | Pattern index, bits 0–2 |
+| 3 | Pattern index, bits 0–3 |
 | 4 | Body palette index, bits 0–3 |
 | 5 | Enable bit 0, horizontal flip bit 1, vertical flip bit 2 |
 | 6–7 | Reserved, stored but not rendered |
@@ -105,48 +117,59 @@ distinct; benchmarks measure whether this host can keep up in real time.
 
 ## ROM maze gameplay
 
-Circuit Courier now runs on four connected 8×4 junction graphs. Junctions are
-32 pixels apart; corridors and wall cells are 16 pixels wide. The courier moves
-at two pixels per frame (one while holding X/B) while a direction is held.
-Releasing the directions stops it immediately without changing its edge position.
-Held turn requests buffer until a junction; released requests are discarded.
-Blocked exits stop motion, and reversals are allowed immediately inside a corridor.
-Diagonal shortcuts and wall
-crossings are impossible for both courier and guards.
+Each Circuit Courier circuit is a 32×12 junction maze, about four screens wide
+and three tall: 130×50 tiles (1,040×400 pixels) with a two-tile border.
+Junctions are 32 pixels apart; corridors and wall blocks are 16 pixels wide.
+The camera keeps the courier centered and stops at the world's edges. A 32-line
+status bar (circuit, guards, packets, BEAT and clocks, jam state) stays fixed
+above a 172-line view of the maze. The ROM writes one new tile column or row
+of the map when the view crosses a tile boundary, and the whole view when a
+circuit starts.
 
-Collect three ordered data cards and reach the delivery dock before the BEAT
-time. This retains the original delivery objective rather than clearing pellets.
-Every retry shuffles object positions on the maze. All movement, AI, collision,
-jam controls, randomization and scoring execute in the 65C02 ROM.
+The courier moves at two pixels per frame (one while holding X/B) while a
+direction is held. Releasing the directions stops it immediately without
+changing its edge position. Held turn requests buffer until a junction;
+released requests are discarded. Blocked exits stop motion, and reversals are
+allowed immediately inside a corridor. Diagonal shortcuts and wall crossings
+are impossible for both courier and guards.
 
-Maze authoring uses a deterministic spanning tree plus extra links to create
-loops. Circuits 1–4 contain 46, 43, 40 and 38 undirected links respectively, so
-later layouts have more obstructions. `scripts/make-mazes.py` emits graph masks,
-tile layouts and all-pairs shortest-path distances. Nix regenerates and compares
-`firmware/maze-data.inc` before assembling. Every node is verified reachable and
-all edges reciprocal. The tables occupy ROM; no host pathfinding runs during
-interactive play. Junction steering is a small distance-table lookup on the CPU.
+Collect five ordered data packets, then reach the delivery dock, before the
+BEAT time. When the next objective is off screen, an arrow at the view's edge
+points toward it. Every attempt draws new positions. All movement, AI,
+collision, jam controls, randomization, map streaming and scoring execute in
+the 65C02 ROM.
+
+Maze authoring uses a deterministic spanning tree, then opens a wall at every
+dead end, then adds extra loops. Circuits 1–4 contain 491, 478, 455 and 446
+undirected links, so later layouts have more obstructions.
+`scripts/make-levels.py` emits the graph masks, a byte per junction; Nix
+regenerates and compares `firmware/level-data.inc` before assembling. Every
+junction is verified reachable, with at least two exits, and all edges
+reciprocal. The CPU copies the current circuit to RAM, where it runs a
+breadth-first search to set the deadline.
 
 ## Guards and jam pulse
 
-Circuits contain two, three, four and five guards. Each travels along the same
-rails, moves at most one pixel per frame, and avoids reversing except at dead
-ends. First-circuit guards move on three of four frames; later guards move on
-every frame. Even the fastest guard moves at half the normal courier speed.
+Circuits contain four, six, eight and ten guards. Each travels along the same
+rails, moves at most one pixel per frame, and does not turn back except at a
+dead end. First-circuit guards move on three of four frames; later guards move
+on every frame. Even the fastest guard moves at half the normal courier speed.
+At each junction a guard takes the open way that brings it nearest its target.
 
-The red chaser targets the current courier junction; the purple ambusher targets
-its next junction. The orange warden defends the active card/dock until the
-courier is nearby, then pursues. The blue patroller heads between circuit corners;
-the final gold hunter adds another interception threat. Different body colors
-make these roles visible. Contact within ten pixels on both axes loses the
-attempt unless the guards are jammed.
+Guards cycle through four roles. Within a few junctions of the courier (9, 8,
+4 and 4 junctions, plus the circuit number), the hunter, warden and roamer
+target the courier's junction and the ambusher the junction it is heading for.
+Farther away, the warden guards the current objective and the others roam
+between random junctions. Body colors make the roles visible. Contact within
+ten pixels on both axes loses the attempt unless the guards are jammed.
 
 Pressing Z/Space/controller A while JAM READY freezes all guards and makes them
 harmless for 60 frames (one second). Their body color changes during the jam;
 the courier can pass through them to escape a blocked corridor. Recharge takes
 150, 180, 210 or 240 frames (2.5–4 seconds) from activation as difficulty rises.
-The HUD distinguishes ready, active and recharging states. Card pickups do not
-reset the jam cooldown. Pause and results screens freeze gameplay counters.
+The status bar distinguishes ready, active and recharging states. Packet
+pickups do not reset the jam cooldown. Pause and results screens freeze gameplay
+counters.
 
 ## Circuits and timed score
 
@@ -155,18 +178,19 @@ after a qualified delivery; after the fourth it starts a new campaign. Losing
 retries the same difficulty with a fresh route. Enemy pressure rises through
 numbers, roles, topology and jam recharge, with a fixed one-pixel speed ceiling.
 
-A 16-bit Galois LFSR (mask `$B400`, eight steps per output byte) supplies ROM
-random choices. Campaign start mixes in the frame counter; identical input
-sequences remain reproducible. Fisher–Yates shuffles 32 junctions. Greedy placement
-selects five unique object nodes at least two links apart, then distinct guard
-spawns at least three links from the courier and away from object nodes. This
-provides reachable pickups and initial reaction distance without host randomness.
+A 16-bit xorshift generator (shifts 7, 9 and 8) supplies ROM random choices.
+Campaign start mixes in the frame counter; identical input sequences remain
+reproducible. The spawn, five packets and dock are placed at random junctions
+at least six junctions apart (counting rows plus columns). Guards start at
+least eight links from the courier by maze path, away from the objects. This
+provides reachable pickups and initial reaction distance without host
+randomness.
 
-The HUD's `BEAT MM:SS.mmm` is a strict qualifying deadline. Let D be the sum of
-the shortest graph-path lengths along spawn → card 1 → card 2 → card 3 → dock,
-in pixels (32 per link). Limits are `2000 + D × C` milliseconds, with C equal to
-18, 17, 16 and 15 for circuits 1–4. This accounts for walls instead of using the
-old straight-line distance. Checks run every game update and again on the frozen
+The status bar's `BEAT MM:SS.mmm` is a strict qualifying deadline. Let D be the
+sum of the shortest maze-path lengths along spawn → packet 1 → … → packet 5 →
+dock, in pixels (32 per link). Limits are `2000 + D × C` milliseconds, with C equal to
+18, 17, 16 and 15 for circuits 1–4. This accounts for walls instead of using
+straight-line distance. Checks run every game update and again on the frozen
 delivery sample. Reaching the limit produces `TOO SLOW - A RETRY` and prevents
 progression.
 
@@ -193,11 +217,14 @@ over a coincident increment. Counter data bytes are read-only.
 
 The ROM converts each 24-bit sample to minutes, seconds and three fractional
 digits using bounded decimal-place subtraction. Timing resolution is 1 ms;
-live timer digits refresh at 30 Hz, with an immediate final sample when a circuit
-ends; gameplay and controller updates remain at 60 Hz. No host wall clock or rounded
+while playing the ROM refreshes one clock per frame, each at 30 Hz, with an
+immediate final sample of both when a circuit ends; gameplay and controller updates remain at 60 Hz. No host wall clock or rounded
 16-ms-per-frame approximation contributes to scores. Peripheral checks verify
 exact tick cadence, independent control, pause/resume and coherent rollover;
 game checks verify formatted times, one-second drift, frozen menus, retries,
 accumulation, connected layouts, rail/wall/turn invariants, jam freeze, increasing
 guard counts, randomized placements, graph-based qualification, all four clears
-and campaign replay.
+and campaign replay. On every frame of play they also check the camera, scroll
+registers, every visible map cell, sprite placement and the objective arrow, and
+that the ROM finished its update in time; the busiest frame uses about three
+quarters of the CPU's budget.

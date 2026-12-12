@@ -1,9 +1,12 @@
 # Circuit Courier software prototype
 
-The 65C02 ROM is an original four-circuit maze game: collect three packets, avoid
-the guards, and reach the delivery dock. The ROM executes on the pinned R65C02 HDL
-core. Custom HDL draws tiles/sprites and generates audio; SDL transports the
-pixels, input, and sample stream. Physical MiSTer verification is deferred.
+The 65C02 ROM is an original four-circuit maze game: collect five packets, avoid
+the guards, and reach the delivery dock. Each circuit's maze is about four
+screens wide and three tall and scrolls in every direction under a fixed status
+bar. The ROM executes on the pinned R65C02 HDL core. Custom HDL draws the
+scrolling tile map, status bar and sprites and generates audio; SDL transports
+the pixels, input, and sample stream. The same hardware runs on MiSTer as the
+Circuit Courier core.
 
 Movement follows lanes while you hold a direction; release all directions to
 stop immediately, even inside a corridor. Request a turn before an intersection
@@ -112,15 +115,15 @@ the native frame on exit. `--no-audio` permits visual work without an audio devi
 - [SoC](../hardware/rtl/srvl_soc.sv): CPU, RAM, ROM, and bus decode.
 - [CPU adapter](../hardware/rtl/srvl_cpu.sv): pinned VHDL CPU boundary.
 - [Custom peripherals](../hardware/rtl/srvl_peripherals.sv): pipelined
-  tiles/glyphs, four sprites, palette, oscillators, input, IRQ, and frame-wait.
+  scrolling tile map, status bar, sixteen sprites, palette, oscillators, input,
+  IRQ, and frame-wait.
 - [Original ROM](../firmware/courier.s): all game behavior and hardware setup.
 - [Memory map](../docs/architecture/software-prototype.md) and
   [architecture decision](../docs/architecture/decisions/0005-prototype-cpu-and-peripherals.md).
 
-This is a software prototype, with no game-capable MiSTer adapter yet. The earlier
-`prototype` RBF remains the separate display/input/audio bring-up circuit. The
-prototype clock gate needs dedicated clock-control resources in a physical
-adapter. Lynx games, full cycle compatibility, ASIC/PCB timing, and final hardware
+[`hardware/mister/Courier.sv`](../hardware/mister/Courier.sv) adapts this machine
+to MiSTer as the Circuit Courier core (`nix build .#courier-mister`). The earlier
+`prototype` RBF remains the separate display/input/audio bring-up circuit. Lynx games, full cycle compatibility, ASIC/PCB timing, and final hardware
 budgets are not established by this milestone.
 
 ## CPU source and license

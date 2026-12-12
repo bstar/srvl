@@ -56,10 +56,12 @@ Circuit Courier runs an original 65C02 ROM against custom tile/sprite, audio,
 and input hardware in simulation. Use arrows/WASD to move, Z/Space or Enter to
 connect/retry, X for slow movement, P to pause, R to reset, and Escape to quit.
 Hold a direction to move along maze lanes; release it to stop immediately.
-Collect three packets and reach the dock. Turns buffer at
-intersections, walls block shortcuts, and you can reverse inside a corridor.
+Each circuit is a maze about four screens wide and three tall that scrolls with
+you under a fixed status bar. Collect five packets and reach the dock; an arrow
+at the screen's edge points to the next one when it is out of view. Turns buffer
+at intersections, walls block shortcuts, and you can reverse inside a corridor.
 Press Z/Space while JAM READY to freeze guards and pass through them for one second.
-Circuits increase from two guards to five, with different roles and fewer shortcuts.
+Circuits increase from four guards to ten, with different roles and fewer shortcuts.
 Complete four circuits and race for the lowest total time. The HUD shows current
 and total times as `MM:SS.mmm`; press Z/Space/Enter after delivery for the next circuit.
 Every attempt randomizes the route. Finish before the **BEAT** time to qualify;
