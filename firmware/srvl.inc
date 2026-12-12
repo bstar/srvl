@@ -22,6 +22,11 @@ TOTAL_TIMER = $4044
 SPRITES     = $4100
 TONE_L      = $4300
 TONE_R      = $4308
+; Prototype sound: four voices at $4300 + 8*voice. +0/+1 pitch step, +2 volume
+; 0-15, +3 control (bit 0 gate, bit 1 noise, bits 3:2 duty), +4 pan (bit 0
+; left, bit 1 right; both after reset). TONE_L and TONE_R are voices 0 and 1.
+VOICE0      = $4300
+VOICE3      = $4318
 
 RIGHT = $01
 LEFT  = $02

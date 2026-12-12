@@ -22,6 +22,7 @@ public:
     std::array<uint8_t,65536> writes{}; // Bus observation only, never feeds the CPU.
     std::vector<int16_t> audio;
     uint64_t clocks=0, opcode_fetches=0, bus_writes=0, sleeps=0;
+    std::array<unsigned,4> note_ons{}; // gate-on writes to each sound voice
     unsigned audio_divider=0;
 
     Console() { reset(); }
@@ -30,6 +31,8 @@ public:
         if (model.trace_write) {
             writes[model.trace_address]=model.trace_data;
             if (model.trace_address==0x4027 && (model.trace_data&1)) ++sleeps;
+            if (model.trace_address>=0x4300 && model.trace_address<0x4320 && (model.trace_address&7)==3 && (model.trace_data&1))
+                ++note_ons[(model.trace_address>>3)&3];
             ++bus_writes;
         }
         if (model.trace_sync) ++opcode_fetches;
@@ -64,12 +67,14 @@ public:
     // Per-frame checks that depend on this machine's sound hardware.
     void check_frame() const {
         if (audio.size()!=1600) throw std::runtime_error("Expected 800 stereo sample pairs per video frame");
-        for (auto sample:audio)
-            if (sample!=0 && sample!=768 && sample!=-768) throw std::runtime_error("ROM voice amplitude is outside its programmed range");
-        // Separate voices have independent phases. Sequential CPU register
-        // writes need not yield sample-identical channels at zero crossings.
-        for (unsigned offset=0;offset<4;++offset)
-            if (writes[0x4300+offset]!=writes[0x4308+offset]) throw std::runtime_error("ROM did not configure both stereo voices");
+        // Four voices, each +/- volume*128: the mix is a multiple of 128 within
+        // +/-7680. The game leaves every voice centered, so both sides match.
+        for (unsigned i=0;i<audio.size();i+=2) {
+            if (audio[i]%128 || audio[i]>7680 || audio[i]<-7680) throw std::runtime_error("Sound mix is outside the four voices' range");
+            if (audio[i]!=audio[i+1]) throw std::runtime_error("Centered voices produced different stereo sides");
+        }
+        for (unsigned v=0;v<4;++v)
+            if (writes[0x4304+8*v]) throw std::runtime_error("ROM moved a voice off center");
     }
     // The game keeps its test-visible state at fixed zero-page addresses and
     // the current maze at $0200; see firmware/courier.s.
@@ -87,6 +92,8 @@ public:
     unsigned layout_c(unsigned i) const { return writes[0x36+i]; }
     unsigned layout_r(unsigned i) const { return writes[0x3d+i]; }
     unsigned deadline() const { return writes[0x44] | (unsigned(writes[0x45])<<8) | (unsigned(writes[0x46])<<16); }
+    unsigned music_track() const { return writes[0x47]; } // $ff only before the first frame
+    bool hurry() const { return writes[0x48]!=0; }
     uint8_t mask(unsigned col,unsigned row) const { return writes[0x0200+(row>>3)*256+(row&7)*32+col]; }
     uint8_t hud(unsigned row,unsigned col) const { return writes[hud_base+row*64+col]; }
     unsigned score() const { return (model.diagnostic>>4)&7; }

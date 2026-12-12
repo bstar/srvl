@@ -3,6 +3,7 @@
 #include "verilated.h"
 #include <array>
 #include <cstdint>
+#include <cstdlib>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -127,16 +128,19 @@ int main() {
         check(image[107*320]==0xaa55ff && image[107*320+14]==0x112233,"Sprite X wrap or pattern eight mismatch");
         b.write(0x417d,0);
 
-        // Audio phase increment 4096 has exactly 2048 clocks per square-wave edge.
-        b.write(0x4300,0);b.write(0x4301,16);b.write(0x4302,2);b.write(0x4303,1);
-        b.write(0x4308,0);b.write(0x4309,16);b.write(0x430a,3);b.write(0x430b,1);
+        // Four voices at $4300 + 8*voice: step, volume, control, pan.
+        // Phase increment 4096 has exactly 2048 clocks per square-wave edge.
+        for (unsigned v=0;v<4;++v) check(b.read(0x4304+8*v)==3,"Voices are not centered after reset");
+        b.write(0x4300,0);b.write(0x4301,16);b.write(0x4302,2);b.write(0x4303,1);b.write(0x4304,1);
+        b.write(0x4308,0);b.write(0x4309,16);b.write(0x430a,3);b.write(0x430b,1);b.write(0x430c,2);
+        check(b.read(0x4301)==16 && b.read(0x430a)==3 && b.read(0x430b)==1 && b.read(0x430c)==2,"Voice registers do not read back");
         unsigned edges=0,since=0;
         int16_t prior=int16_t(b.d.audio_left);
         for (unsigned i=0;i<12000;++i) {
             b.tick();++since;
             const auto left=int16_t(b.d.audio_left),right=int16_t(b.d.audio_right);
-            check(left==256 || left==-256,"Left voice amplitude");
-            check(right==384 || right==-384,"Right voice amplitude");
+            check(left==256 || left==-256,"Left voice amplitude or pan");
+            check(right==384 || right==-384,"Right voice amplitude or pan");
             if (left!=prior) {
                 if (edges) check(since==2048,"Tone divider interval mismatch");
                 since=0;++edges;prior=left;
@@ -145,7 +149,56 @@ int main() {
         check(edges>=5,"Tone edges missing");
         b.write(0x4303,0);b.d.eval();
         check(b.d.audio_left==0 && b.d.audio_right!=0,"Independent voice gate failed");
-        b.write(0x430b,0);
+        b.write(0x430b,0);b.d.eval();
+        check(b.d.audio_left==0 && b.d.audio_right==0,"Gated-off voices are not silent");
+
+        // Duty: high for 1/2, 1/4, 1/8 and 3/4 of each period (step 4096 is a
+        // 4096-clock period), on voice 2 panned left.
+        const unsigned eighths[4]={4,2,1,6};
+        b.write(0x4310,0);b.write(0x4311,16);b.write(0x4312,1);b.write(0x4314,1);
+        for (unsigned duty=0;duty<4;++duty) {
+            b.write(0x4313,1|(duty<<2));
+            unsigned high=0;
+            for (unsigned i=0;i<4096*4;++i) {
+                b.tick();
+                const auto left=int16_t(b.d.audio_left);
+                check(left==128 || left==-128,"Duty voice amplitude");
+                high+=left>0;
+            }
+            check(high==eighths[duty]*4096*4/8,"Duty "+std::to_string(duty)+" high time mismatch");
+        }
+        b.write(0x4313,0);
+
+        // Noise on voice 3: x^15+x^14+1 from 1, one step per rising top phase
+        // bit, compared with an independent model for 300 steps.
+        b.write(0x4318,0);b.write(0x4319,128);b.write(0x431a,15);b.write(0x431c,2);b.write(0x431b,3);
+        // The register starts at 1, so the first step drops the output to the
+        // low level; with step 32768 the top bit then rises every 512 clocks.
+        unsigned lfsr=1,steps=0,wait=0;
+        b.tick();
+        check(int16_t(b.d.audio_right)==1920,"Noise does not start from LFSR state 1");
+        while (int16_t(b.d.audio_right)>0) { b.tick();check(++wait<600,"Noise never stepped"); }
+        for (;steps<300;++steps) {
+            lfsr=((lfsr<<1)|(((lfsr>>14)^(lfsr>>13))&1))&0x7fff;
+            const auto expected=(lfsr&1) ? 1920:-1920;
+            for (unsigned i=0;i<512;++i) {
+                check(int16_t(b.d.audio_right)==expected,"Noise sequence differs from x^15+x^14+1 at step "+std::to_string(steps));
+                b.tick();
+            }
+        }
+        b.write(0x431b,0);
+
+        // Mix: with every step zero the phases hold still, so gating the voices
+        // one at a time must add exactly +/-1920 per voice to both sides.
+        for (unsigned v=0;v<4;++v) { b.write(0x4300+8*v,0);b.write(0x4301+8*v,0);b.write(0x4302+8*v,15);b.write(0x4304+8*v,3); }
+        int sum=0;
+        for (unsigned v=0;v<4;++v) {
+            b.write(0x4303+8*v,1);b.tick();
+            const int left=int16_t(b.d.audio_left),right=int16_t(b.d.audio_right);
+            check(left==right && std::abs(left-sum)==1920,"Voice "+std::to_string(v)+" does not add 1920 to the mix");
+            sum=left;
+        }
+        for (unsigned v=0;v<4;++v) b.write(0x4303+8*v,0);
 
         // Actual 1 kHz counters, independent run/reset, pause/resume and coherent
         // multi-byte reads across a low-byte rollover. Never poke internal HDL.
@@ -204,7 +257,7 @@ int main() {
         b.write(0x403f,0x59);check(b.d.diagnostic==0x59 && b.read(0x403f)==0x59,"Diagnostic latch");
         b.write(0x6000,0xff);check(b.read(0x6000)==0,"Unmapped peripheral read");
         b.d.read_enable=0;b.d.eval();check(b.d.read_data==0,"Disabled read drive");
-        std::cout<<"PASS: tile/attribute/palette bus, pipelined 320x204 raster, sprite priority/inks/flips, 64x32 map scroll and wrap, status bank, sixteen sprite slots and patterns, stereo tone/gates, millisecond timing/pause/resume/independence/coherent rollover, vblank IRQ/input, frame-wait race handling and reset\n";
+        std::cout<<"PASS: tile/attribute/palette bus, pipelined 320x204 raster, sprite priority/inks/flips, 64x32 map scroll and wrap, status bank, sixteen sprite slots and patterns, four panned voices with duty, noise and gates, millisecond timing/pause/resume/independence/coherent rollover, vblank IRQ/input, frame-wait race handling and reset\n";
         return 0;
     } catch (const std::exception& e) { std::cerr<<"FAIL: "<<e.what()<<"\n";return 1; }
 }

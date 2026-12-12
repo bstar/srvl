@@ -57,8 +57,7 @@ partly off the left edge.
 | `$4040–$4043` | Level millisecond stopwatch: control, low byte, latched middle/high |
 | `$4044–$4047` | Total millisecond stopwatch, same register layout |
 | `$4100–$417F` | Sixteen sprites, eight registers each |
-| `$4300–$4307` | Left voice |
-| `$4308–$430F` | Right voice |
+| `$4300–$431F` | Four sound voices, eight registers each |
 | `$8000–$FFFF` | 32 KiB ROM; writes ignored |
 
 Map, status, palette, sprite and scroll registers read back what was written.
@@ -102,17 +101,25 @@ dedicated clock-control hardware before physical FPGA acceptance.
 
 ## Audio
 
-Each voice has a 24-bit phase accumulator updated every master clock. Register
-offsets 0–1 set a little-endian 16-bit phase increment, offset 2 sets a four-bit
-volume, and offset 3 bit 0 gates output. Other voice offsets read zero.
-Square-wave frequency is `6,288,000 × increment / 2²⁴` Hz; amplitude is ±128×volume.
-The two voices feed independent signed 16-bit stereo channels.
-Their phases are independent; sequential register writes do not promise
-sample-identical channels at zero crossings.
+Four voices sit at `$4300 + 8 × voice`. Each has a 24-bit phase accumulator
+updated every master clock. Register offsets:
+
+| Offset | Function |
+|---|---|
+| 0–1 | Little-endian 16-bit phase increment |
+| 2 | Volume, 0–15 |
+| 3 | Bit 0 gate; bit 1 noise in place of the square; bits 3:2 duty: 50%, 25%, 12.5%, 75% |
+| 4 | Pan: bit 0 left, bit 1 right; both after reset |
+
+Other offsets read zero. Square-wave frequency is
+`6,288,000 × increment / 2²⁴` Hz. Noise is a 15-bit LFSR (x¹⁵ + x¹⁴ + 1),
+stepped each time the phase's top bit rises. A gated voice adds ±128×volume to
+each side it is panned to; four voices at full volume reach ±7,680 in the
+signed 16-bit outputs. Phases are independent; sequential register writes do
+not promise sample-identical voices at zero crossings.
 
 The desktop frontend samples the actual outputs every 131 master clocks, giving
-48,000 stereo pairs/second, exactly 800 pairs/frame. Firmware programs both
-channels for its cues. Host audio playback and logical hardware clocks remain
+48,000 stereo pairs/second, exactly 800 pairs/frame. Host audio playback and logical hardware clocks remain
 distinct; benchmarks measure whether this host can keep up in real time.
 
 ## ROM maze gameplay

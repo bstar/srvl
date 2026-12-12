@@ -51,10 +51,18 @@ module srvl_peripherals #(
     reg video_enable = 0;
     reg irq_enable = 0, irq_pending = 0;
     reg [7:0] latched_buttons = 0;
-    reg [15:0] tone_step [0:1];
-    reg [3:0] tone_volume [0:1];
-    reg tone_gate [0:1];
-    reg [23:0] tone_phase [0:1];
+    // Four voices, eight registers each at $4300 + 8*voice: pitch step (low,
+    // high), volume, control (bit 0 gate, bit 1 noise, bits 3:2 duty) and pan
+    // (bit 0 left, bit 1 right). The step is added to a 24-bit phase every
+    // clock, so a square wave's frequency is step * 6.288 MHz / 2^24. Duty 0
+    // is 50%, 1 is 25%, 2 is 12.5% and 3 is 75%. Noise is a 15-bit LFSR
+    // (x^15 + x^14 + 1) stepped each time the phase's top bit rises.
+    reg [15:0] tone_step [0:3];
+    reg [3:0] tone_volume [0:3];
+    reg [3:0] tone_control [0:3];
+    reg [1:0] tone_pan [0:3];
+    reg [23:0] tone_phase [0:3];
+    reg [14:0] tone_noise [0:3];
     // Two independent millisecond stopwatches: level time and campaign score.
     // 6.288 MHz / 6288 is exactly 1 kHz. Low-byte reads snapshot the upper bytes.
     reg timer_running [0:1];
@@ -67,6 +75,11 @@ module srvl_peripherals #(
     assign irq = irq_enable && irq_pending;
 
     integer i;
+    wire [23:0] phase_next [0:3];
+    genvar g;
+    generate for (g=0; g<4; g=g+1) begin : phases
+        assign phase_next[g] = tone_phase[g] + {8'd0,tone_step[g]};
+    end endgenerate
     always @(posedge clk) begin
         if (reset) begin
             h <= 0; v <= 0; frame_count <= 0;
@@ -81,8 +94,11 @@ module srvl_peripherals #(
             for (i=0; i<2; i=i+1) begin
                 timer_running[i] <= 0; timer_divider[i] <= 0;
                 timer_ms[i] <= 0; timer_snapshot[i] <= 0;
+            end
+            for (i=0; i<4; i=i+1) begin
                 tone_step[i] <= 0; tone_volume[i] <= 0;
-                tone_gate[i] <= 0; tone_phase[i] <= 0;
+                tone_control[i] <= 0; tone_pan[i] <= 2'd3;
+                tone_phase[i] <= 0; tone_noise[i] <= 15'd1;
             end
         end else begin
             if (h == 9'd399) begin
@@ -101,8 +117,12 @@ module srvl_peripherals #(
                 latched_buttons <= buttons;
                 cpu_sleep <= 0;
             end
+            for (i=0; i<4; i=i+1) begin
+                tone_phase[i] <= phase_next[i];
+                if (!tone_phase[i][23] && phase_next[i][23])
+                    tone_noise[i] <= {tone_noise[i][13:0], tone_noise[i][14] ^ tone_noise[i][13]};
+            end
             for (i=0; i<2; i=i+1) begin
-                tone_phase[i] <= tone_phase[i] + {8'd0,tone_step[i]};
                 if (timer_running[i] && timer_ms[i] < 24'd5999999) begin
                     if (timer_divider[i] == 13'd6287) begin
                         timer_divider[i] <= 0;
@@ -158,12 +178,13 @@ module srvl_peripherals #(
                     16'h403f: diagnostic <= write_data;
                     default: ;
                 endcase
-                if (address[15:4] == 12'h430) begin
+                if (address[15:5] == 11'h218) begin
                     case (address[2:0])
-                        3'd0: tone_step[address[3]][7:0] <= write_data;
-                        3'd1: tone_step[address[3]][15:8] <= write_data;
-                        3'd2: tone_volume[address[3]] <= write_data[3:0];
-                        3'd3: tone_gate[address[3]] <= write_data[0];
+                        3'd0: tone_step[address[4:3]][7:0] <= write_data;
+                        3'd1: tone_step[address[4:3]][15:8] <= write_data;
+                        3'd2: tone_volume[address[4:3]] <= write_data[3:0];
+                        3'd3: tone_control[address[4:3]] <= write_data[3:0];
+                        3'd4: tone_pan[address[4:3]] <= write_data[1:0];
                         default: ;
                     endcase
                 end
@@ -213,12 +234,13 @@ module srvl_peripherals #(
                     2'd3: read_data = timer_snapshot[address[2]][15:8];
                 endcase
             end
-            if (address[15:4] == 12'h430) begin
+            if (address[15:5] == 11'h218) begin
                 case (address[2:0])
-                    3'd0: read_data = tone_step[address[3]][7:0];
-                    3'd1: read_data = tone_step[address[3]][15:8];
-                    3'd2: read_data = {4'd0,tone_volume[address[3]]};
-                    3'd3: read_data = {7'd0,tone_gate[address[3]]};
+                    3'd0: read_data = tone_step[address[4:3]][7:0];
+                    3'd1: read_data = tone_step[address[4:3]][15:8];
+                    3'd2: read_data = {4'd0,tone_volume[address[4:3]]};
+                    3'd3: read_data = {4'd0,tone_control[address[4:3]]};
+                    3'd4: read_data = {6'd0,tone_pan[address[4:3]]};
                     default: read_data = 0;
                 endcase
             end
@@ -305,8 +327,28 @@ module srvl_peripherals #(
     assign hsync = hs2; assign vsync = vs2;
     assign video_x = x2; assign video_y = y2;
 
-    wire [15:0] volume_l = {5'd0,tone_volume[0],7'd0};
-    wire [15:0] volume_r = {5'd0,tone_volume[1],7'd0};
-    assign audio_left = !reset && tone_gate[0] ? (tone_phase[0][23] ? volume_l : -volume_l) : 16'd0;
-    assign audio_right = !reset && tone_gate[1] ? (tone_phase[1][23] ? volume_r : -volume_r) : 16'd0;
+    // Each gated voice adds +/- volume*128 to the sides it is panned to; four
+    // voices at full volume reach +/-7680.
+    reg [15:0] mix_left, mix_right, level;
+    reg high;
+    integer m;
+    always @* begin
+        mix_left = 0; mix_right = 0; level = 0; high = 0;
+        for (m=0; m<4; m=m+1) begin
+            case (tone_control[m][3:2])
+                2'd0: high = tone_phase[m][23];
+                2'd1: high = &tone_phase[m][23:22];
+                2'd2: high = &tone_phase[m][23:21];
+                default: high = |tone_phase[m][23:22];
+            endcase
+            if (tone_control[m][1]) high = tone_noise[m][0];
+            level = {5'd0,tone_volume[m],7'd0};
+            if (!tone_control[m][0]) level = 0;
+            if (!high) level = -level;
+            if (tone_pan[m][0]) mix_left = mix_left + level;
+            if (tone_pan[m][1]) mix_right = mix_right + level;
+        end
+    end
+    assign audio_left = reset ? 16'd0 : mix_left;
+    assign audio_right = reset ? 16'd0 : mix_right;
 endmodule
