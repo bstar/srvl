@@ -27,6 +27,9 @@ let
       ../hardware/tang/lynx_uart.sv
       ../hardware/boards/tang_nano20k
       ../firmware/enhanced-demo.s
+      ../firmware/cube-warp.s
+      ../scripts/make-cube.py
+      ../sim/cube-warp-system.cpp
       ../firmware/graphics-abi.inc
       ../firmware/rom.cfg
       ../sim/enhanced-system.cpp
@@ -184,6 +187,75 @@ let
         ln -s ${source} "$out/source"
         verilator --version > "$out/tool-version.txt"
       '';
+  # The cube warp prototype: geometry checked against a ray cast, then the ROM.
+  cubeRom =
+    runCommand "srvl-cube-warp-rom"
+      {
+        nativeBuildInputs = [
+          cc65
+          python3
+        ];
+      }
+      ''
+        mkdir "$out"
+        python ${source}/scripts/make-cube.py cube-data.inc | tee "$out/geometry.txt"
+        ca65 -I ${source}/firmware -I . ${source}/firmware/cube-warp.s -l "$out/cube-warp.lst" -o cube.o
+        ld65 -C ${source}/firmware/rom.cfg cube.o -o "$out/cube-warp.bin" -m "$out/cube-warp.map"
+        python - "$out/cube-warp.bin" "$out/cube-warp.hex" <<'PY'
+        import sys
+        data = open(sys.argv[1], 'rb').read()
+        assert len(data) == 32768
+        open(sys.argv[2], 'w').write("".join(f'{b:02x}\n' for b in data))
+        PY
+        cp cube-data.inc "$out/"
+      '';
+  # The ROM on the whole system. A check runs through the first two turns;
+  # the recording runs the whole tour and keeps every frame as a GIF.
+  cubeRun =
+    name: frames: record:
+    runCommand name
+      {
+        nativeBuildInputs = [
+          verilator
+          stdenv.cc
+          gnumake
+          python3
+        ];
+      }
+      ''
+        printf '`verilator_config\nlint_off -file "%s"\n' ${cpuHdl}/cpu.v > upstream.vlt
+        verilator --cc --exe --build -j 4 -Wall -Wno-DECLFILENAME -Wno-PROCASSINIT \
+          --top-module cb_enhanced_system --prefix Venhanced_system --Mdir obj -GROM_FILE='"cube-warp.hex"' \
+          -CFLAGS '-O3 -std=c++17' upstream.vlt ${cpuHdl}/cpu.v ${source}/hardware/enhanced/*.sv ${source}/hardware/memory/*.sv \
+          ${source}/hardware/audio/*.sv ${source}/hardware/boards/tang_nano20k/cb_reset_sync.sv \
+          ${source}/hardware/enhanced/system/cb_enhanced_system.sv ${source}/sim/cube-warp-system.cpp \
+          > compile.log 2>&1 || { tail -100 compile.log; exit 1; }
+        cp ${cubeRom}/cube-warp.hex .
+        ./obj/Venhanced_system ${toString frames} frames.raw evidence.json > test.log 2>&1 || { cat test.log; exit 1; }
+        cat test.log
+        test "$(grep -c '^PASS' test.log)" = 1
+        mkdir "$out"
+        ${lib.optionalString record ''
+          ${previewPython}/bin/python - frames.raw "$out" <<'PY'
+          import struct,sys
+          from PIL import Image
+          data=open(sys.argv[1],'rb').read();size=320*204*2
+          frames=[]
+          for i in range(len(data)//size):
+              words=struct.unpack_from('<%dH'%(size//2),data,i*size)
+              image=Image.new('RGB',(320,204));image.putdata([((w>>8&15)*17,(w>>4&15)*17,(w&15)*17) for w in words])
+              frames.append(image.resize((640,408),Image.NEAREST))
+          frames[0].save(sys.argv[2]+'/cube-warp.gif',save_all=True,append_images=frames[1:],duration=17,loop=0)
+          frames[len(frames)//3].save(sys.argv[2]+'/cube-warp.png')
+          PY
+        ''}
+        cp compile.log test.log evidence.json "$out/"
+        ln -s ${source} "$out/source"
+        ln -s ${cubeRom} "$out/rom"
+        verilator --version > "$out/tool-version.txt"
+      '';
+  cubeCheck = cubeRun "srvl-cube-warp-check" 120 false;
+  cubeRecording = cubeRun "srvl-cube-warp-recording" 340 true;
   # Circuit Courier's ROM, assembled for this machine, behind the prototype
   # simulator's front end and self-test.
   courierSimulator =
@@ -390,6 +462,9 @@ in
 {
   inherit
     constraints
+    cubeCheck
+    cubeRecording
+    cubeRom
     courierCheck
     courierFull
     courierSimulator

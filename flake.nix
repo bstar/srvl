@@ -199,6 +199,9 @@
         sound-check = enhancedSystem.soundCheck;
         io-timer-check = enhancedSystem.timerCheck;
         tile-warp-check = enhancedSystem.warpCheck;
+        cube-warp-rom = enhancedSystem.cubeRom;
+        cube-warp-check = enhancedSystem.cubeCheck;
+        cube-warp-recording = enhancedSystem.cubeRecording;
         courier-enhanced-sim = enhancedSystem.courierSimulator;
         courier-enhanced-check = enhancedSystem.courierCheck;
         courier-enhanced-full = enhancedSystem.courierFull;
@@ -380,6 +383,7 @@
         sound = enhancedSystem.soundCheck;
         io-timer = enhancedSystem.timerCheck;
         tile-warp = enhancedSystem.warpCheck;
+        cube-warp = enhancedSystem.cubeCheck;
         courier-enhanced = enhancedSystem.courierCheck;
         enhanced-board = enhancedSystem.routeCheck;
         tang-system-mapping = tang.systemSizing;
