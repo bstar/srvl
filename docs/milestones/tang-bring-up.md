@@ -10,7 +10,7 @@ followed, the record.
 | Item | Build | Notes |
 | --- | --- | --- |
 | Enhanced image with the demo ROM | `.#enhanced-demo-bitstream` | Needs nothing loaded. Draws four scaled sprites over two scrolling planes and plays three voices from the buttons |
-| Enhanced image with Circuit Courier | `.#enhanced-courier-bitstream` | The [game](courier-enhanced.md), with its ROM built in |
+| Enhanced image with Circuit Courier | `.#enhanced-courier-bitstream` | The [cube edition](courier-cube.md) of the game, with its ROM built in |
 | Legacy Lynx image | `.#tang-bench-bitstream` | The [board build](tang-board-build.md). Needs a program sent over the serial line |
 | Button sender | `nix run .#serial-pad -- PORT` | Keyboard to button bytes for the enhanced images |
 | Lynx loader | `nix run .#lynx-link -- query --port PORT` | Status query and image upload for the legacy image |

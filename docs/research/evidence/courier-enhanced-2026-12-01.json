@@ -301,7 +301,7 @@
     "hardware/enhanced/system/cb_enhanced_system.sv": "d70b53a0f366f8d95a4dfc8858a3ccc6f8d8bd6fe95a9b928285c0a7ee0b857c",
     "hardware/memory/cb_graphics_arbiter.sv": "1bfb30c0e4f13e30c73da5257d0d3039e350528f9fe8c08edf88fbc949264885",
     "hardware/memory/cb_graphics_sdram.sv": "9c83bd17adb97c0bca767ea1fc5bbc193fec6b6d2297049a945cf9ca4046b20c",
-    "nix/enhanced-system.nix": "a356aa3311b9cf82e8b9959f557e7b0590350a6e5d2a5392eb08c2cf5ad344ba",
+    "nix/enhanced-system.nix": "e77afaa9c91418fb652e13b159108ed7602379eec39ec22459c233a3c86cb9b2",
     "nix/software.nix": "f675ec8af33dc9c0dbececba395fccb0dc6e47367f17808b34a597035e0efe1f",
     "scripts/build-rom.py": "abe8bbbc309372ce1c65105b3c74b367b6a2edcde2226b01a6606cb28ed043db",
     "scripts/make-assets.py": "2dec916e8c6d90e448932e3862c7517e178b066442ea0766c7c2ece92fc51d04",
@@ -335,7 +335,8 @@
         "clocks.pixel_clk": 70.66,
         "control.audio_clk": 188.54,
         "clocks.sys_clk": 74.93
-      }
+      },
+      "superseded": "2026-12-13: the board image now carries the cube edition; see courier-cube-2026-12-13.json"
     }
   }
 }

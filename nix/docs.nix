@@ -50,6 +50,7 @@ let
       ../sim/machine.hpp
       ../sim/courier-enhanced-machine.hpp
       ../sim/serial-pad.cpp
+      ../sim/courier-cube-system.cpp
       ../tools
       ../checks
       ../patches

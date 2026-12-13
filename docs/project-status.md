@@ -102,7 +102,8 @@ port and four-voice sound. Its demo ROM presents whole frames in simulation
 while its button-driven sound is checked at the serial audio pins, and the
 board top routes with open tools at 10,379 of 20,736 logic sites and 29 of 46
 block RAMs, with an 80.48 MHz estimate against 64 MHz, and packs into a loadable image. [Circuit Courier](milestones/courier-enhanced.md)
-plays its whole self-test campaign on that top in simulation. A real
+plays its whole self-test campaign on that top in simulation. Its [cube edition](milestones/courier-cube.md), whose maze turns in 3D at the
+edges of a cube, is the game in the board image and routes on the GW2AR-18. A real
 controller, a loader and physical timing remain open; renderer-only
 budgets and this light demo do not prove a complete 60 fps game.
 
