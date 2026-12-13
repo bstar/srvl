@@ -465,7 +465,8 @@ let
       nextpnr-himbaechel --version > "$out/tool-version.txt" 2>&1
     '';
   route = routeFor "" mapping;
-  gameMapping = mappingFor "-courier" "${gameData}/courier-enhanced.hex";
+  # The board plays the cube Courier; the flat game stays in simulation.
+  gameMapping = mappingFor "-courier" "${courierCubeRom}/courier-cube.hex";
   gameRoute = routeFor "-courier" gameMapping;
   # Fuse-packed images for bench bring-up. Nothing here programs a board.
   imageFor =
@@ -491,7 +492,7 @@ let
       (cd "$out" && sha256sum srvl-enhanced-${label}.fs > sha256.txt)
     '';
   demoImage = imageFor "demo" "the demo" route;
-  gameImage = imageFor "courier" "Circuit Courier" gameRoute;
+  gameImage = imageFor "courier" "Circuit Courier on the cube" gameRoute;
   # Open-flow route and clock-frequency estimates only. The pinned tools have
   # no serializer or I/O timing model, and nothing here is a physical result.
   routeCheck = runCommand "srvl-enhanced-board-check" { nativeBuildInputs = [ python3 ]; } ''
