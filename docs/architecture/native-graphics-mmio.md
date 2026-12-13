@@ -230,6 +230,47 @@ is harmless. The [component test](../../sim/io-timer.cpp) reads every register
 of both on every clock against a model, at the real divider and at a short one
 that reaches the limit.
 
+## Cartridge at $4700
+
+[cb_cartridge.sv](../../hardware/enhanced/cb_cartridge.sv) gives the CPU a
+byte stream from a cartridge image of up to 4 MiB. At power-up, once the SDRAM
+is ready, the loader reads the image from the SPI flash at offset `$100000`
+and copies it into SDRAM at `$400000`. The flash clock runs at 16 MHz and
+pauses while each word is written, so a 64 KiB image takes about 35 ms. The
+image starts with an 8-byte header: `CART`, a 24-bit little-endian length that
+counts the whole image, header included, and a version byte. If the magic is
+wrong, or the length is under 8 or over 4 MiB, the loader stops at that header
+word and reports no cartridge. On the Tang the flash is the board's
+configuration flash, on its MSPI pins. The loader drives those pins only while
+it loads and leaves them floating on their pull-ups otherwise.
+
+| Offset | Read | Write |
+| --- | --- | --- |
+| `$00` | Bit 0 a cartridge is present; bit 6 still loading; bit 7 `DATA` is ready | Ignored |
+| `$01` | Zero | Offset bits 7:0, held |
+| `$02` | Zero | Offset bits 15:8, held |
+| `$03` | Zero | Offset bits 23:16: applies all three and fetches |
+| `$04` | The byte at the offset; steps the offset when ready | Ignored |
+| `$05`–`$07` | Image length, bits 7:0, 15:8, 23:16; zero without a cartridge | Ignored |
+
+To read, write the offset (low, middle, high), then for each byte wait for bit
+7 of `$00` and read `$04`. Every fourth byte starts the next fetch. A read is
+any bus cycle on `$04` that is not a write, the way a 6502 cartridge decodes
+R/W, so use plain absolute loads: an instruction that touches `$04` twice
+steps twice. A read before ready returns a stale byte and does not step. A
+seek while a fetch is in flight waits for it and then fetches the new offset.
+A fetch takes about one instruction, so the wait loop rarely runs twice. A
+loop that also checksums each byte streams about 156 bytes per millisecond.
+
+The [component test](../../sim/cartridge-port.cpp) drives the port against a
+memory with random acceptance and response delays and a command-level
+[flash model](../../sim/spi-flash-model.hpp). It reaches the paths ROM code
+cannot reach reliably: reads before ready and seeks over a fetch in flight.
+The [system test](../../sim/cartridge-system.cpp) runs a
+[self-test ROM](../../firmware/cartridge-test.s) on the whole machine against
+a valid, an erased and an oversize flash. It also checks the upper 8 KiB of
+work RAM.
+
 ## Independent acceptance
 
 The strict-warning [register-driver test](../../sim/blitter-mmio.cpp) checks

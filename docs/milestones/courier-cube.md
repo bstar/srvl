@@ -68,14 +68,15 @@ fails if the result differs.
 ## Board
 
 `.#enhanced-courier-bitstream` now carries this game. The flat game stays in
-simulation. With open tools the board top uses:
+simulation. The board top now also has the [cartridge port](cartridge.md) and
+16 KiB of work RAM. With open tools it uses:
 
-- 12,420 of 20,736 LUTs (59%)
-- 32 of 46 block RAMs
-- 5,017 registers
+- 12,967 of 20,736 LUTs (62%)
+- 36 of 46 block RAMs
+- 5,276 registers
 
-All four clocks pass: system 73.38 MHz against 64, pixel 66.54 against 25.2,
-memory 21.31 against 8 and audio 195.27 against 12.29. These are open-flow
+All four clocks pass: system 81.33 MHz against 64, pixel 64.20 against 25.2,
+memory 21.91 against 8 and audio 202.14 against 12.29. These are open-flow
 estimates. They are not signoff, and the image has not been loaded into a
 board. Evidence is in
 [courier-cube-2026-12-13.json](../research/evidence/courier-cube-2026-12-13.json).

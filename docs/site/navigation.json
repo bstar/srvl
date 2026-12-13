@@ -10,7 +10,8 @@
     "docs/research/evidence/native-graphics-2026-11-17.json",
     "docs/research/evidence/enhanced-system-2026-12-01.json",
     "docs/research/evidence/courier-enhanced-2026-12-01.json",
-    "docs/research/evidence/courier-cube-2026-12-13.json"
+    "docs/research/evidence/courier-cube-2026-12-13.json",
+    "docs/research/evidence/cartridge-2026-12-13.json"
   ],
   "historical_evidence": [
     "docs/research/evidence/lynx-tang20k-2026-10-30.json",
@@ -242,6 +243,12 @@
           "label": "Game on a turning cube",
           "state": "Scoped evidence",
           "summary": "Circuit Courier on the six faces of a cube that turns in 3D at its edges: the warp, the game, its checks and the board fit."
+        },
+        {
+          "source": "docs/milestones/cartridge.md",
+          "label": "Cartridge and 16 KiB RAM",
+          "state": "Scoped evidence",
+          "summary": "A flash cartridge copied into SDRAM at boot and streamed to the CPU through $4700, the larger work RAM, their checks and the board fit."
         },
         {
           "source": "docs/milestones/tang-bring-up.md",

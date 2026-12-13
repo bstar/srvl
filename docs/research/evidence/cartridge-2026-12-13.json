@@ -1,0 +1,99 @@
+{
+  "reviewed_date": "2026-12-13",
+  "kind": "design",
+  "scope": "cartridge loader and CPU port with 16 KiB work RAM: a component test against a slow memory, a self-test ROM on the whole enhanced system against three flash images, and the board image placed and routed with open tools; no physical test",
+  "component_test": "PASS: cartridge port: 1037-byte image loaded through a memory with random acceptance and response delays; 3 DATA reads before READY did not step, 3 seeks over a fetch in flight took the last offset, and 537 fetches streamed the image twice",
+  "system": {
+    "valid": {
+      "scope": "cartridge loader and CPU port on the whole enhanced system in digital simulation, with a command-level SPI flash model and the SDRAM pin model; no physical test",
+      "mode": "valid",
+      "image_bytes": 5003,
+      "flash_bytes_read": 5004,
+      "load_finished_ms": 2.82423,
+      "cpu_stream_bytes_per_ms": 156,
+      "physical_testing": false,
+      "passed": true
+    },
+    "erased": {
+      "scope": "cartridge loader and CPU port on the whole enhanced system in digital simulation, with a command-level SPI flash model and the SDRAM pin model; no physical test",
+      "mode": "erased",
+      "image_bytes": 0,
+      "flash_bytes_read": 4,
+      "load_finished_ms": 0.205281,
+      "cpu_stream_bytes_per_ms": 0,
+      "physical_testing": false,
+      "passed": true
+    },
+    "oversize": {
+      "scope": "cartridge loader and CPU port on the whole enhanced system in digital simulation, with a command-level SPI flash model and the SDRAM pin model; no physical test",
+      "mode": "oversize",
+      "image_bytes": 0,
+      "flash_bytes_read": 8,
+      "load_finished_ms": 0.207375,
+      "cpu_stream_bytes_per_ms": 0,
+      "physical_testing": false,
+      "passed": true
+    }
+  },
+  "board": {
+    "scope": "enhanced bench top with the cube Courier ROM in block RAM and the cartridge port on the MSPI flash pins, placed and routed with nextpnr-himbaechel, seed 1, and packed with the MSPI pins as I/O; frequency estimates for four clock nets only, no flash or serializer I/O timing model and no physical test",
+    "lut4": {
+      "used": 12967,
+      "available": 20736
+    },
+    "block_rams": {
+      "used": 36,
+      "available": 46
+    },
+    "registers": {
+      "used": 5276,
+      "available": 15552
+    },
+    "alu": {
+      "used": 3530,
+      "available": 15552
+    },
+    "clocks_estimated_mhz": {
+      "memory_clk": [
+        21.91,
+        8.0
+      ],
+      "clocks.pixel_clk": [
+        64.2,
+        25.2
+      ],
+      "control.audio_clk": [
+        202.14,
+        12.29
+      ],
+      "clocks.sys_clk": [
+        81.33,
+        64.0
+      ]
+    },
+    "clocks_passed": true,
+    "board_timing_signoff": false
+  },
+  "images": {
+    "srvl-enhanced-courier.fs": {
+      "sha256": "8128f6a75e61528ae2ba4ee4245a5fee1551d05f85a8d84931767cd9fb38152d",
+      "rom": "Circuit Courier on the cube"
+    }
+  },
+  "bitstream_packaged": true,
+  "physical_testing": false,
+  "source_sha256": {
+    "hardware/enhanced/cb_cartridge.sv": "b838c8b8101ec2aafcd429411035f3422a0651cc1bde827164bb5b941784e423",
+    "hardware/enhanced/cb_memory_share.sv": "4380bb11fb6000a1589d04f2d34a29222fdc8c772376577eb60b6bf636e9a629",
+    "hardware/enhanced/graphics-abi.json": "14c4a4c60e60d02d9a1434fe9c70975c2d276d7bc2dbebecf27eeee3287de425",
+    "hardware/enhanced/system/cb_enhanced_system.sv": "6ed729242bab612fe44cfb7c531c599d1870a6e6de8e44aac4c7e1f9f7246ef4",
+    "hardware/enhanced/system/cb_enhanced_tang_board.sv": "95571aa9ebba4f16cd74d359146768a881d5b7e7a5cfb65922cc75f33dc353a1",
+    "hardware/boards/tang_nano20k/pins.json": "b3a66a2e230a26e2e1728ac85bc8db00d40d6e4009cf7bedac198efb45f01603",
+    "firmware/cartridge-test.s": "c39a75c9f910917c3c3bd260532e9bb4c7db7a5c3fb02f96d7ee7b64a862529a",
+    "sim/cartridge-port.cpp": "ef0cc99af4d8d4ae472896b4143a760a725307b6f7409ab430d5b891417a34ab",
+    "sim/cartridge-system.cpp": "af5fe7099d2ad4fc417fe3f2b0024637e7711bf09622b535012ec8740b053129",
+    "sim/spi-flash-model.hpp": "9688511a8e1683807f79bf2b7d28e827cca70bee501c09cf95bdac72ef0e5bb3",
+    "nix/enhanced-system.nix": "7c5feffb54771fdcd6b0ade9bf3a49e02cb1a115d109444d9a5f57c87c9a6ea6",
+    "flake.lock": "19dd881fa06fb19667bdb9ccb0b094ff9386a8ceee30657667868dd6a000b77a"
+  }
+}

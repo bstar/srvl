@@ -103,8 +103,10 @@ while its button-driven sound is checked at the serial audio pins, and the
 board top routes with open tools at 10,379 of 20,736 logic sites and 29 of 46
 block RAMs, with an 80.48 MHz estimate against 64 MHz, and packs into a loadable image. [Circuit Courier](milestones/courier-enhanced.md)
 plays its whole self-test campaign on that top in simulation. Its [cube edition](milestones/courier-cube.md), whose maze turns in 3D at the
-edges of a cube, is the game in the board image and routes on the GW2AR-18. A real
-controller, a loader and physical timing remain open; renderer-only
+edges of a cube, is the game in the board image and routes on the GW2AR-18 at
+12,967 LUTs and 36 block RAMs. A [cartridge](milestones/cartridge.md) in flash is
+copied into SDRAM at boot and streamed to the CPU, and work RAM is 16 KiB. A real
+controller, a board load of the cartridge and physical timing remain open; renderer-only
 budgets and this light demo do not prove a complete 60 fps game.
 
 ## What is settled and what needs a decision

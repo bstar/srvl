@@ -17,38 +17,38 @@
   "turn_geometry_worst_error_pixels": 0.111,
   "rom_sha256": "49bea99645e5205aad18ff934065aa4f00f57efd67d831dcc54124d95420bbd2",
   "board": {
-    "scope": "enhanced bench top with the cube Courier ROM in block RAM, placed and routed with nextpnr-himbaechel, seed 1; frequency estimates for four clock nets only, no serializer/I/O timing model and no physical test",
+    "scope": "enhanced bench top with the cube Courier ROM in block RAM and the cartridge port on the MSPI flash pins, placed and routed with nextpnr-himbaechel, seed 1, and packed with the MSPI pins as I/O; frequency estimates for four clock nets only, no flash or serializer I/O timing model and no physical test",
     "lut4": {
-      "used": 12420,
+      "used": 12967,
       "available": 20736
     },
     "block_rams": {
-      "used": 32,
+      "used": 36,
       "available": 46
     },
     "registers": {
-      "used": 5017,
+      "used": 5276,
       "available": 15552
     },
     "alu": {
-      "used": 3388,
+      "used": 3530,
       "available": 15552
     },
     "clocks_estimated_mhz": {
       "memory_clk": [
-        21.31,
+        21.91,
         8.0
       ],
       "clocks.pixel_clk": [
-        66.54,
+        64.2,
         25.2
       ],
       "control.audio_clk": [
-        195.27,
+        202.14,
         12.29
       ],
       "clocks.sys_clk": [
-        73.38,
+        81.33,
         64.0
       ]
     },
@@ -57,7 +57,7 @@
   },
   "images": {
     "srvl-enhanced-courier.fs": {
-      "sha256": "9d05d1a4a36b7202fa80d66ae4f6b3976981a5934f59ce257e1b42eeaf6b8cb7",
+      "sha256": "8128f6a75e61528ae2ba4ee4245a5fee1551d05f85a8d84931767cd9fb38152d",
       "rom": "Circuit Courier on the cube"
     }
   },
@@ -67,16 +67,16 @@
     "firmware/courier-cube.s": "7bfa574a89eae6243068a8863b7525570eec581cad61da8c5c42731dce784384",
     "firmware/cube-courier-data.inc": "905f051ed61aae4da284df951b53615460be4d9490b08f4f46c83ab3b3be08c8",
     "firmware/music-data.inc": "b3253da5029fd27c13a3fd54e562ea34bfd4ecab76089f7df2dfe4d4099b08cf",
-    "firmware/graphics-abi.inc": "e2fc2ec358a9d12867708f59e6eb348feb02e4e6eecf5a806a992023803cf162",
+    "firmware/graphics-abi.inc": "2df3f087ca1e7f305cee1686c34d3614c192f13bbaecb082fad94d8407252a3d",
     "firmware/rom.cfg": "a8640e35b542d6f9b6d1a3c8422a07c08a9cdd84b300120a55577a80ef084eed",
     "scripts/make-cube-courier.py": "5ec853cab62680f46ec9cdbbfd4ffa80c857009435e648bbc3235b7f63355125",
     "scripts/make-cube.py": "6ec95734c028758a268f9e96e779c24bb310396a21726df5564e976abc4d0243",
     "scripts/make-assets.py": "2dec916e8c6d90e448932e3862c7517e178b066442ea0766c7c2ece92fc51d04",
     "scripts/make-music.py": "209387edbb22c93765576b91084ca9df1b450873d76f5a37fbe9cf520074c2d8",
     "sim/courier-cube-system.cpp": "cc500480f6b304d2a18de921090176c5f7ed44aac2399fb21acaf5724b207294",
-    "nix/enhanced-system.nix": "e77afaa9c91418fb652e13b159108ed7602379eec39ec22459c233a3c86cb9b2",
+    "nix/enhanced-system.nix": "7c5feffb54771fdcd6b0ade9bf3a49e02cb1a115d109444d9a5f57c87c9a6ea6",
     "flake.lock": "19dd881fa06fb19667bdb9ccb0b094ff9386a8ceee30657667868dd6a000b77a",
     "hardware/enhanced/cb_tile_planes.sv": "172aa6809fd6acc77c0673a25493fd993b3e1cfc211b6a0f1d5f342f9650874d",
-    "hardware/enhanced/system/cb_enhanced_system.sv": "d70b53a0f366f8d95a4dfc8858a3ccc6f8d8bd6fe95a9b928285c0a7ee0b857c"
+    "hardware/enhanced/system/cb_enhanced_system.sv": "6ed729242bab612fe44cfb7c531c599d1870a6e6de8e44aac4c7e1f9f7246ef4"
   }
 }

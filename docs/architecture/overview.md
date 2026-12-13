@@ -19,14 +19,14 @@ nothing else.
 | | Legacy | Enhanced |
 | --- | --- | --- |
 | CPU | Upstream Lynx core: its CPU, Suzy and Mikey | Pinned R65C02 core at 8 MHz |
-| CPU memory | 64 KiB work RAM in block RAM | 8 KiB RAM and 32 KiB ROM in block RAM |
+| CPU memory | 64 KiB work RAM in block RAM | 16 KiB RAM and 32 KiB ROM in block RAM |
 | Graphics | The original Lynx hardware, as translated upstream | Our blitter, tile planes and scanout |
-| SDRAM holds | Cartridge image, three captured RGB frames | Sprite sources, two indexed surfaces |
+| SDRAM holds | Cartridge image, three captured RGB frames | Sprite sources, two indexed surfaces, cartridge image |
 | Top level | [lynx_tang_system.sv](../../hardware/tang/lynx_tang_system.sv) | [cb_enhanced_system.sv](../../hardware/enhanced/system/cb_enhanced_system.sv) |
 | Detail | [Tang prototype](tang-prototype.md) | This page, then the [chip design handbook](../chip-design/overview.md) |
 
 They are separate because they do not fit together. The legacy image uses 35 of
-the 46 block RAMs and the enhanced one 29. They also use different CPU cores,
+the 46 block RAMs and the enhanced one 36. They also use different CPU cores,
 and the Lynx core's bus timing is part of what makes old games behave correctly.
 A single image that switches modes would need a different FPGA or a different
 memory plan; neither is being pursued now.
@@ -79,10 +79,11 @@ used a gated clock for the CPU; that cannot be built and is gone from this path.
 
 | Address | Size | Contents |
 | --- | --- | --- |
-| `$0000` | 8 KiB | Work RAM |
+| `$0000` | 16 KiB | Work RAM |
 | `$4400` | one page | Graphics commands: a 36-byte descriptor, submit, status, counters |
 | `$4500` | one page | Video: swap, palette, plane scroll, tile memory port |
 | `$4600` | one page | Buttons, four sound voices, two millisecond stopwatches |
+| `$4700` | one page | Cartridge: seek and read the image the loader copied from flash |
 | `$8000` | 32 KiB | ROM |
 
 The register pages are generated from
@@ -90,8 +91,9 @@ The register pages are generated from
 include and the SystemVerilog package, and the build fails if the checked-in
 copies drift. The [register reference](native-graphics-mmio.md) has the bit
 fields. The CPU has no direct view of SDRAM. It uploads bytes through a command
-and never waits on memory: registers answer in the same cycle and commands
-complete in the background.
+and reads the cartridge as a byte stream, and it is never stalled on memory:
+registers answer in the same cycle, commands complete in the background, and
+the cartridge port says when its next byte is ready.
 
 ### Where pixels live
 
