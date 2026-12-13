@@ -202,6 +202,9 @@
         cube-warp-rom = enhancedSystem.cubeRom;
         cube-warp-check = enhancedSystem.cubeCheck;
         cube-warp-recording = enhancedSystem.cubeRecording;
+        courier-cube-rom = enhancedSystem.courierCubeRom;
+        courier-cube-check = enhancedSystem.courierCubeCheck;
+        courier-cube-recording = enhancedSystem.courierCubeRecording;
         courier-enhanced-sim = enhancedSystem.courierSimulator;
         courier-enhanced-check = enhancedSystem.courierCheck;
         courier-enhanced-full = enhancedSystem.courierFull;
@@ -384,6 +387,7 @@
         io-timer = enhancedSystem.timerCheck;
         tile-warp = enhancedSystem.warpCheck;
         cube-warp = enhancedSystem.cubeCheck;
+        courier-cube = enhancedSystem.courierCubeCheck;
         courier-enhanced = enhancedSystem.courierCheck;
         enhanced-board = enhancedSystem.routeCheck;
         tang-system-mapping = tang.systemSizing;
