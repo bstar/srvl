@@ -111,9 +111,10 @@ def rotate(point, angle):
     return (x * c + z * s, -x * s + z * c)
 
 
-def turn_frame(direction, step_index):
+def turn_frame(direction, step_index, scroll=(SCROLL_MIN, SCROLL_MAX)):
     """Spans of frame step_index (1..TURN_STEPS) of a turn, and the mode.
-    Span 0 is the face leaving (half 0), span 1 the face arriving (half 1)."""
+    Span 0 is the face leaving (half 0), span 1 the face arriving (half 1).
+    `scroll` is the ORIGIN range: a row turn starts at one end and ends at the other."""
     t = step_index / TURN_STEPS
     angle = (math.pi / 2) * (0.5 - 0.5 * math.cos(math.pi * t))        # eased
     h = HALF
@@ -125,8 +126,9 @@ def turn_frame(direction, step_index):
     rows = direction in (DOWN, UP)
     offset = 0.0
     if rows:                                    # the camera moves from one scroll limit to the other
-        start = SCROLL_MAX - 128 if direction == DOWN else SCROLL_MIN - 128
-        offset = start + (-2 * start) * (0.5 - 0.5 * math.cos(math.pi * t))
+        low, high = (limit - 128 for limit in scroll)
+        start, end = (high, low) if direction == DOWN else (low, high)
+        offset = start + (end - start) * (0.5 - 0.5 * math.cos(math.pi * t))
     center = CENTER_Y if rows else CENTER_X
     spans = []
     for segment in (leaving, arriving):
