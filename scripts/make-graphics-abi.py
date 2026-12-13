@@ -29,10 +29,6 @@ asm += [f"GFX_CONTROL_{name} = ${1 << number(bit):02x}" for name, bit in abi["co
 asm += [f"GFX_OP_{name} = {number(value)}" for name, value in abi["operations"].items()]
 asm += [f"GFX_ERROR_{name} = {number(value)}" for name, value in abi["errors"].items()]
 asm += [f"GFX_FIELD_{name} = {number(value)}" for name, value in abi["descriptor_fields"].items()]
-triangle = abi["triangle"]
-asm += [f"GFX_{name} = ${1 << number(bit):02x}" for name, bit in triangle["flag_bits"].items()]
-asm += [f"GFX_TRIANGLE_{name} = {number(value)}" for name, value in triangle["fields"].items()]
-asm += [f"GFX_VERTEX_{name} = {number(value)}" for name, value in triangle["vertex_fields"].items()]
 video = abi["video"]
 video_base = number(video["base"])
 surfaces = [number(value) for value in video["surfaces"]]
@@ -75,7 +71,6 @@ sv += [f"    localparam integer CONTROL_{name} = {number(bit)};" for name, bit i
 sv += [f"    localparam logic [1:0] OP_{name} = 2'd{number(value)};" for name, value in abi["operations"].items()]
 sv += [f"    localparam logic [2:0] ERROR_{name} = 3'd{number(value)};" for name, value in abi["errors"].items()]
 sv += [f"    localparam integer FIELD_{name} = {number(value)};" for name, value in abi["descriptor_fields"].items()]
-sv += [f"    localparam integer TRIANGLE_{name} = {number(value)};" for name, value in triangle["fields"].items()]
 sv += [f"    localparam logic [7:0] VIDEO_PAGE = 8'h{video_base >> 8:02x};"]
 sv += [f"    localparam logic [7:0] VIDEO_REG_{name} = 8'h{number(offset):02x};" for name, offset in video["registers"].items()]
 sv += [f"    localparam integer VIDEO_STATUS_{name} = {number(bit)};" for name, bit in video["status_bits"].items()]
@@ -111,12 +106,6 @@ if (number(video["registers"]["WARP"]) != 0x40
         or {k: number(v) for k, v in warp["mode_bits"].items()} != {"ON": 0, "ROWS": 1}
         or {k: number(v) for k, v in warp["span_bits"].items()} != {"ON": 0, "HALF": 1}):
     raise SystemExit("Warp parameter layout differs from the one cb_tile_planes decodes")
-# cb_blitter_mmio passes the three vertices to cb_triangle_engine as one 192-bit field.
-if ({k: number(v) for k, v in triangle["fields"].items()} != {"V0": 11, "V1": 19, "V2": 27}
-        or {k: number(v) for k, v in triangle["vertex_fields"].items()} != {"X": 0, "Y": 2, "U": 4, "V": 6}
-        or {k: number(v) for k, v in triangle["flag_bits"].items()} != {"TRIANGLE": 7, "TRANSPARENT": 6}
-        or 27 + 8 > size):
-    raise SystemExit("Triangle descriptor layout differs from the one cb_blitter_mmio decodes")
 # cb_sound decodes voices as 4-byte groups from offset 0x10.
 voices = [number(io["registers"][f"VOICE{index}"]) for index in range(4)]
 if (io_base & 0xff or io_base in (base, video_base) or voices != [0x10, 0x14, 0x18, 0x1c]

@@ -18,12 +18,6 @@
   "control_bits": { "SUBMIT": 0, "ACKNOWLEDGE": 1, "CLEAR_REJECTION": 2 },
   "operations": { "DRAW": 0, "FILL": 1, "WRITE_BYTE": 2, "READ_BYTE": 3 },
   "errors": { "FORMAT": 5 },
-  "triangle": {
-    "description": "FLAGS bit 7 makes the descriptor a textured triangle for cb_triangle_engine: SOURCE is a 256x256 texture of surface pixels at a 128 KiB boundary, DESTINATION a 320x204 surface; three vertices of X, Y (1/16 pixel, -16384..16383) and U, V (1/256 texel), each 16 bits.",
-    "flag_bits": { "TRIANGLE": 7, "TRANSPARENT": 6 },
-    "fields": { "V0": 11, "V1": 19, "V2": 27 },
-    "vertex_fields": { "X": 0, "Y": 2, "U": 4, "V": 6 }
-  },
   "descriptor_fields": {
     "FLAGS": 0, "FILL_INDEX": 1, "COLORS": 2, "TAG": 3, "SOURCE": 5, "DESTINATION": 8,
     "SOURCE_WIDTH": 11, "SOURCE_HEIGHT": 13, "SOURCE_STRIDE": 15, "DESTINATION_STRIDE": 17,
