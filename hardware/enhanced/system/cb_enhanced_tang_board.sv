@@ -1,7 +1,9 @@
 // Tang Nano 20K bench top for the enhanced console skeleton. It reuses the
 // legacy board's clock wrapper, reset and amplifier control, DVI transmitter
 // and pin manifest. Buttons arrive as bytes on the serial line. The CPU/memory
-// clock is the system PLL's divided output, not a gated clock.
+// clock is the system PLL's divided output, not a gated clock. The cartridge
+// is read from the configuration flash on the MSPI pins, which are released
+// as I/O and driven only while the loader runs.
 // Untested on hardware: divided-clock phase, SDRAM I/O timing and the
 // serializer remain as unqualified here as they are for the legacy board.
 module cb_enhanced_tang_board #(
@@ -16,7 +18,9 @@ module cb_enhanced_tang_board #(
     inout wire [31:0] sdram_dq,
     output wire tmds_clock_p, tmds_clock_n,
     output wire [2:0] tmds_data_p, tmds_data_n,
-    output wire audio_bclk, audio_ws, audio_sd, amplifier_enable
+    output wire audio_bclk, audio_ws, audio_sd, amplifier_enable,
+    output wire flash_clk, flash_cs_n, flash_mosi,
+    input wire flash_miso
 );
     wire sys_clk, pixel_clk, serial_clk, memory_clk, sys_locked, video_locked;
     // 64 MHz / 8 = 8 MHz CPU and local-memory clock.
@@ -45,6 +49,10 @@ module cb_enhanced_tang_board #(
     wire [7:0] unused_trace_data;
     wire [15:0] unused_audio_left, unused_audio_right, unused_snapshot_left, unused_snapshot_right;
     assign sdram_dq=dq_oe ? dq_out:32'bz;
+    wire flash_drive, flash_clk_out, flash_cs_n_out, flash_mosi_out;
+    assign flash_clk=flash_drive ? flash_clk_out:1'bz;
+    assign flash_cs_n=flash_drive ? flash_cs_n_out:1'bz;
+    assign flash_mosi=flash_drive ? flash_mosi_out:1'bz;
     cb_enhanced_system #(.ROM_FILE(ROM_FILE)) system (
         .clk(sys_clk),.reset(sys_reset),.memory_clk(memory_clk),
         .video_clk(pixel_clk),.video_reset(pixel_reset),
@@ -60,7 +68,9 @@ module cb_enhanced_tang_board #(
         .audio_snapshot_left(unused_snapshot_left),.audio_snapshot_right(unused_snapshot_right),
         .sdram_a(sdram_a),.sdram_ba(sdram_ba),.sdram_dqm(sdram_dqm),.sdram_cke(sdram_cke),.sdram_cs_n(sdram_cs_n),
         .sdram_ras_n(sdram_ras_n),.sdram_cas_n(sdram_cas_n),.sdram_we_n(sdram_we_n),
-        .dq_in(sdram_dq),.dq_out(dq_out),.dq_oe(dq_oe));
+        .dq_in(sdram_dq),.dq_out(dq_out),.dq_oe(dq_oe),
+        .flash_clk(flash_clk_out),.flash_cs_n(flash_cs_n_out),.flash_mosi(flash_mosi_out),.flash_drive(flash_drive),
+        .flash_miso(flash_miso));
     gowin_dvi_tx display (.pixel_clk(pixel_clk),.serial_clk(serial_clk),.reset(pixel_reset),
         .de(video_de),.hsync(hsync),.vsync(vsync),.rgb(rgb),
         .clock_p(tmds_clock_p),.clock_n(tmds_clock_n),.data_p(tmds_data_p),.data_n(tmds_data_n));

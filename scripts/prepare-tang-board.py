@@ -32,6 +32,8 @@ def prepare(netlist, manifest, out):
 
     covered = set()
     for entry in config["ports"]:
+        if entry.get("enhanced_only"):
+            continue  # the cartridge flash pins belong to the enhanced top only
         name, pins = entry["port"], entry["pins"]
         assert name not in covered, f"Port appears twice: {name}"
         names = expand(name, pins, entry["direction"])

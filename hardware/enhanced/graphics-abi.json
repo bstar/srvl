@@ -59,5 +59,15 @@
     "audio_control_bits": { "ENABLE": 0 },
     "mode_bits": { "GATE": 0, "NOISE": 1 },
     "buttons": { "RIGHT": 0, "LEFT": 1, "DOWN": 2, "UP": 3, "A": 4, "B": 5, "START": 6, "SELECT": 7 }
+  },
+  "cartridge": {
+    "description": "Cartridge port. At power-up the board copies the cartridge image into SDRAM (Tang: from SPI flash). Writing ADDRESS_HIGH commits a 24-bit cartridge offset; once READY, each read of DATA returns one byte and steps the offset. SIZE is the image length once LOADING clears.",
+    "base": "0x4700",
+    "registers": { "STATUS": "0x00", "ADDRESS_LOW": "0x01", "ADDRESS_MIDDLE": "0x02", "ADDRESS_HIGH": "0x03", "DATA": "0x04", "SIZE_LOW": "0x05", "SIZE_MIDDLE": "0x06", "SIZE_HIGH": "0x07" },
+    "status_bits": { "PRESENT": 0, "LOADING": 6, "READY": 7 },
+    "sdram_base": "0x400000",
+    "flash_base": "0x100000",
+    "max_bytes": "0x400000",
+    "magic": "CART"
   }
 }

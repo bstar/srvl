@@ -57,6 +57,12 @@ asm += [f"IO_STATUS_{name} = ${1 << number(bit):02x}" for name, bit in io["statu
 asm += [f"IO_AUDIO_{name} = ${1 << number(bit):02x}" for name, bit in io["audio_control_bits"].items()]
 asm += [f"IO_MODE_{name} = ${1 << number(bit):02x}" for name, bit in io["mode_bits"].items()]
 asm += [f"BUTTON_{name} = ${1 << number(bit):02x}" for name, bit in io["buttons"].items()]
+cart = abi["cartridge"]
+cart_base = number(cart["base"])
+asm += [f"CART_BASE = ${cart_base:04x}"]
+asm += [f"CART_{name} = ${cart_base + number(offset):04x}" for name, offset in cart["registers"].items()]
+asm += [f"CART_STATUS_{name} = ${1 << number(bit):02x}" for name, bit in cart["status_bits"].items()]
+asm += [f"CART_MAX_BYTES = ${number(cart['max_bytes']):06x}"]
 (destination / "graphics-abi.inc").write_text("\n".join(asm) + "\n")
 
 sv = [f"// {notice}",
@@ -85,6 +91,13 @@ sv += [f"    localparam integer IO_TIMER_{name} = {number(bit)};" for name, bit 
 sv += [f"    localparam integer IO_STATUS_{name} = {number(bit)};" for name, bit in io["status_bits"].items()]
 sv += [f"    localparam integer IO_AUDIO_{name} = {number(bit)};" for name, bit in io["audio_control_bits"].items()]
 sv += [f"    localparam integer IO_MODE_{name} = {number(bit)};" for name, bit in io["mode_bits"].items()]
+sv += [f"    localparam logic [7:0] CART_PAGE = 8'h{cart_base >> 8:02x};"]
+sv += [f"    localparam logic [7:0] CART_REG_{name} = 8'h{number(offset):02x};" for name, offset in cart["registers"].items()]
+sv += [f"    localparam integer CART_STATUS_{name} = {number(bit)};" for name, bit in cart["status_bits"].items()]
+sv += [f"    localparam logic [22:0] CART_SDRAM_BASE = 23'h{number(cart['sdram_base']):06x};",
+       f"    localparam logic [23:0] CART_FLASH_BASE = 24'h{number(cart['flash_base']):06x};",
+       f"    localparam logic [22:0] CART_MAX_BYTES = 23'h{number(cart['max_bytes']):06x};",
+       f"    localparam logic [31:0] CART_MAGIC = 32'h{int.from_bytes(cart['magic'].encode(), 'little'):08x};"]
 sv.append("endpackage")
 sv.append("/* verilator lint_on UNUSEDPARAM */")
 (destination / "cb_abi_pkg.sv").write_text("\n".join(sv) + "\n")
@@ -115,3 +128,10 @@ if (io_base & 0xff or io_base in (base, video_base) or voices != [0x10, 0x14, 0x
 if ([number(io["registers"][f"TIMER{index}"]) for index in range(2)] != [0x20, 0x24]
         or [number(v) for v in io["timer_fields"].values()] != [0, 1, 2, 3]):
     raise SystemExit("Stopwatches need two 4-byte groups at offset 0x20")
+# cb_cartridge decodes its registers directly; the image sits above both surfaces.
+cart_sdram, cart_max = number(cart["sdram_base"]), number(cart["max_bytes"])
+if (cart_base & 0xff or cart_base in (base, video_base, io_base)
+        or {k: number(v) for k, v in cart["registers"].items()} != {"STATUS": 0, "ADDRESS_LOW": 1, "ADDRESS_MIDDLE": 2, "ADDRESS_HIGH": 3, "DATA": 4, "SIZE_LOW": 5, "SIZE_MIDDLE": 6, "SIZE_HIGH": 7}
+        or cart_sdram < surfaces[1] + bank_step or cart_sdram % 4 or cart_sdram + cart_max > 1 << 23
+        or len(cart["magic"]) != 4):
+    raise SystemExit("Cartridge registers need their own page; the image must fit in SDRAM above the surfaces")

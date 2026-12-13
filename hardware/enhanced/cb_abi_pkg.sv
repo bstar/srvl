@@ -105,5 +105,21 @@ package cb_abi_pkg;
     localparam integer IO_AUDIO_ENABLE = 0;
     localparam integer IO_MODE_GATE = 0;
     localparam integer IO_MODE_NOISE = 1;
+    localparam logic [7:0] CART_PAGE = 8'h47;
+    localparam logic [7:0] CART_REG_STATUS = 8'h00;
+    localparam logic [7:0] CART_REG_ADDRESS_LOW = 8'h01;
+    localparam logic [7:0] CART_REG_ADDRESS_MIDDLE = 8'h02;
+    localparam logic [7:0] CART_REG_ADDRESS_HIGH = 8'h03;
+    localparam logic [7:0] CART_REG_DATA = 8'h04;
+    localparam logic [7:0] CART_REG_SIZE_LOW = 8'h05;
+    localparam logic [7:0] CART_REG_SIZE_MIDDLE = 8'h06;
+    localparam logic [7:0] CART_REG_SIZE_HIGH = 8'h07;
+    localparam integer CART_STATUS_PRESENT = 0;
+    localparam integer CART_STATUS_LOADING = 6;
+    localparam integer CART_STATUS_READY = 7;
+    localparam logic [22:0] CART_SDRAM_BASE = 23'h400000;
+    localparam logic [23:0] CART_FLASH_BASE = 24'h100000;
+    localparam logic [22:0] CART_MAX_BYTES = 23'h400000;
+    localparam logic [31:0] CART_MAGIC = 32'h54524143;
 endpackage
 /* verilator lint_on UNUSEDPARAM */

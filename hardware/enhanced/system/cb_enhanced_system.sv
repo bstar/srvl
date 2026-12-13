@@ -1,8 +1,9 @@
 // Enhanced console skeleton: R65C02, block-RAM work RAM and ROM, the graphics
 // MMIO/blitter, native video control, two block-RAM tile planes, scanout,
 // buttons and four-voice sound through the shared filter and I2S transmitter.
-// The blitter, CPU byte port and scanout share one SDRAM service.
-// No loader yet: the program is the ROM image.
+// The blitter, CPU byte port, cartridge port and scanout share one SDRAM
+// service. The program is the ROM image; a cartridge in the SPI flash is
+// copied into SDRAM at boot and streamed to the CPU through page $47.
 // audio_clk is the 12.288 MHz serial-audio reference; audio_reset must assert
 // with reset. buttons are asynchronous levels.
 //
@@ -53,7 +54,11 @@ module cb_enhanced_system #(
     output wire sdram_cke, sdram_cs_n, sdram_ras_n, sdram_cas_n, sdram_we_n,
     input wire [31:0] dq_in,
     output wire [31:0] dq_out,
-    output wire dq_oe
+    output wire dq_oe,
+    // Cartridge SPI flash. The outputs are meaningful only while flash_drive;
+    // otherwise the pins should float. flash_miso is asynchronous.
+    output wire flash_clk, flash_cs_n, flash_mosi, flash_drive,
+    input wire flash_miso
 );
     localparam [15:0] DIAGNOSTIC=16'h403f;
     wire cpu_clk=!memory_clk;
@@ -61,7 +66,7 @@ module cb_enhanced_system #(
     cb_reset_sync cpu_reset_sync (.clk(cpu_clk),.async_reset(reset),.reset(cpu_reset));
 
     wire [15:0] address;
-    wire [7:0] write_data, graphics_data, video_data, io_data;
+    wire [7:0] write_data, graphics_data, video_data, io_data, cartridge_data;
     wire write_enable, irq;
     wire _unused_write_n, _unused_read_enable;
     reg [7:0] read_data;
@@ -69,7 +74,7 @@ module cb_enhanced_system #(
         .wr_o(write_enable),.wr_n_o(_unused_write_n),.rd_o(_unused_read_enable),.sync_o(trace_sync),
         .rdy_i(1'b1),.irq_n_i(!irq),.nmi_n_i(1'b1),.so_n_i(1'b1));
 
-    (* ram_style="block" *) reg [7:0] ram [0:8191];
+    (* ram_style="block" *) reg [7:0] ram [0:16383];
     (* ram_style="block" *) reg [7:0] rom [0:32767];
     initial $readmemh(ROM_FILE,rom);
     reg [7:0] ram_data, rom_data, result;
@@ -77,13 +82,14 @@ module cb_enhanced_system #(
     assign trace_address=address;
     assign trace_data=write_data;
     assign trace_write=bus_write;
-    wire select_ram=address[15:13]==3'b000;
+    wire select_ram=address[15:14]==2'b00;
     wire select_graphics=address[15:8]==cb_abi_pkg::BASE_PAGE;
     wire select_video=address[15:8]==cb_abi_pkg::VIDEO_PAGE;
     wire select_io=address[15:8]==cb_abi_pkg::IO_PAGE;
+    wire select_cartridge=address[15:8]==cb_abi_pkg::CART_PAGE;
     always @(posedge memory_clk) begin
-        if(bus_write && select_ram) ram[address[12:0]]<=write_data;
-        ram_data<=ram[address[12:0]];
+        if(bus_write && select_ram) ram[address[13:0]]<=write_data;
+        ram_data<=ram[address[13:0]];
         rom_data<=rom[address[14:0]];
     end
     always @(posedge cpu_clk) begin
@@ -96,6 +102,7 @@ module cb_enhanced_system #(
         else if(select_graphics) read_data=graphics_data;
         else if(select_video) read_data=video_data;
         else if(select_io) read_data=io_data;
+        else if(select_cartridge) read_data=cartridge_data;
         else read_data=0;
     end
     assign diagnostic=result;
@@ -108,6 +115,14 @@ module cb_enhanced_system #(
     wire [22:0] byte_address;
     wire [31:0] byte_data;
     wire [3:0] byte_mask;
+    wire upload_valid, upload_ready, upload_write, upload_response;
+    wire [22:0] upload_address;
+    wire [31:0] upload_data;
+    wire [3:0] upload_mask;
+    wire cart_valid, cart_ready, cart_write, cart_response;
+    wire [22:0] cart_address;
+    wire [31:0] cart_data;
+    wire [3:0] cart_mask;
     wire scan_valid, scan_ready, scan_response, scan_fault, arbiter_fault;
     wire [22:0] scan_address;
     wire [31:0] shared_read_data;
@@ -117,12 +132,26 @@ module cb_enhanced_system #(
         .external_protocol_fault(arbiter_fault || scan_fault),.protocol_fault(protocol_fault),
         .memory_valid(memory_valid),.memory_ready(memory_ready),.memory_write(memory_write),.memory_address(memory_address),
         .memory_data(memory_data),.memory_mask(memory_mask),.memory_response(memory_response),.memory_read_data(shared_read_data),
-        .byte_valid(byte_valid),.byte_ready(byte_ready),.byte_write(byte_write),.byte_address(byte_address),
-        .byte_data(byte_data),.byte_mask(byte_mask),.byte_response(byte_response),.byte_read_data(shared_read_data));
+        .byte_valid(upload_valid),.byte_ready(upload_ready),.byte_write(upload_write),.byte_address(upload_address),
+        .byte_data(upload_data),.byte_mask(upload_mask),.byte_response(upload_response),.byte_read_data(shared_read_data));
+    // The cartridge reads after the blitter's byte port on the same client.
+    cb_cartridge cartridge (.clk(clk),.reset(reset),.initialized(initialized),.cpu_clk(cpu_clk),.cpu_reset(cpu_reset),
+        .bus_address(address[7:0]),.bus_write_data(write_data),.bus_write(bus_write && select_cartridge),
+        .bus_read(!write_enable && !cpu_reset && select_cartridge),.bus_read_data(cartridge_data),
+        .memory_valid(cart_valid),.memory_ready(cart_ready),.memory_write(cart_write),.memory_address(cart_address),
+        .memory_data(cart_data),.memory_mask(cart_mask),.memory_response(cart_response),.memory_read_data(shared_read_data),
+        .flash_clk(flash_clk),.flash_cs_n(flash_cs_n),.flash_mosi(flash_mosi),.flash_drive(flash_drive),.flash_miso(flash_miso));
+    cb_memory_share byte_share (.clk(clk),.reset(reset),
+        .client_valid({cart_valid,upload_valid}),.client_ready({cart_ready,upload_ready}),
+        .client_write({cart_write,upload_write}),.client_address({cart_address,upload_address}),
+        .client_data({cart_data,upload_data}),.client_mask({cart_mask,upload_mask}),
+        .client_response({cart_response,upload_response}),
+        .memory_valid(byte_valid),.memory_ready(byte_ready),.memory_write(byte_write),.memory_address(byte_address),
+        .memory_data(byte_data),.memory_mask(byte_mask),.memory_response(byte_response));
 
     // An accepted graphics write is checked against surface ownership.
     wire engine_write=memory_valid && memory_ready && memory_write;
-    wire upload_write=byte_valid && byte_ready && byte_write;
+    wire upload_accepted=upload_valid && upload_ready && upload_write;
     wire present, display_valid, palette_write;
     wire [7:0] palette_index;
     wire [11:0] palette_rgb;
@@ -148,8 +177,8 @@ module cb_enhanced_system #(
         .bus_address(address[7:0]),.bus_write_data(write_data),.bus_write(bus_write && select_video),
         .bus_read_data(video_data),.palette_write(palette_write),.palette_index(palette_index),.palette_rgb(palette_rgb),
         .clk(clk),.reset(reset),.present(present),.display_valid(display_valid),.display_bank(display_bank),
-        .surface_write(engine_write || upload_write),
-        .surface_write_address(engine_write ? memory_address:byte_address),
+        .surface_write(engine_write || upload_accepted),
+        .surface_write_address(engine_write ? memory_address:upload_address),
         .underrun(underrun),.ownership_fault(ownership_fault));
     cb_native_scanout #(.SURFACE_BASE(cb_abi_pkg::SURFACE_BASE)) scanout (.clk(clk),.reset(reset),
         .video_clk(video_clk),.video_reset(video_reset),

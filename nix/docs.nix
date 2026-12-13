@@ -51,6 +51,9 @@ let
       ../sim/courier-enhanced-machine.hpp
       ../sim/serial-pad.cpp
       ../sim/courier-cube-system.cpp
+      ../sim/cartridge-system.cpp
+      ../sim/cartridge-port.cpp
+      ../sim/spi-flash-model.hpp
       ../tools
       ../checks
       ../patches

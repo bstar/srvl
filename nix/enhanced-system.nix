@@ -37,6 +37,10 @@ let
       ../scripts/make-assets.py
       ../scripts/make-music.py
       ../sim/courier-cube-system.cpp
+      ../firmware/cartridge-test.s
+      ../sim/cartridge-system.cpp
+      ../sim/cartridge-port.cpp
+      ../sim/spi-flash-model.hpp
       ../firmware/graphics-abi.inc
       ../firmware/rom.cfg
       ../sim/enhanced-system.cpp
@@ -238,6 +242,55 @@ let
         assert len(data) == 32768
         open(sys.argv[2], 'w').write("".join(f'{b:02x}\n' for b in data))
         PY
+      '';
+  # The cartridge: a component test against a slow memory, then a self-test
+  # ROM on the whole system with a valid, an erased and an oversize flash.
+  cartridgeRom =
+    runCommand "srvl-cartridge-test-rom" { nativeBuildInputs = [ cc65 python3 ]; } ''
+      mkdir "$out"
+      ca65 -I ${source}/firmware ${source}/firmware/cartridge-test.s -l "$out/cartridge-test.lst" -o cartridge.o
+      ld65 -C ${source}/firmware/rom.cfg cartridge.o -o "$out/cartridge-test.bin" -m "$out/cartridge-test.map"
+      python - "$out/cartridge-test.bin" "$out/cartridge-test.hex" <<'PY'
+      import sys
+      data = open(sys.argv[1], 'rb').read()
+      assert len(data) == 32768
+      open(sys.argv[2], 'w').write("".join(f'{b:02x}\n' for b in data))
+      PY
+    '';
+  cartridgeCheck =
+    runCommand "srvl-cartridge-check"
+      {
+        nativeBuildInputs = [
+          verilator
+          stdenv.cc
+          gnumake
+          python3
+        ];
+      }
+      ''
+        verilator --cc --exe --build -j 4 -Wall -Wno-DECLFILENAME \
+          --top-module cb_cartridge --prefix Vcartridge_port --Mdir port -CFLAGS '-O2 -std=c++17' \
+          ${source}/hardware/enhanced/cb_abi_pkg.sv ${source}/hardware/enhanced/cb_cartridge.sv ${source}/sim/cartridge-port.cpp \
+          > compile.log 2>&1 || { tail -100 compile.log; exit 1; }
+        printf '`verilator_config\nlint_off -file "%s"\n' ${cpuHdl}/cpu.v > upstream.vlt
+        verilator --cc --exe --build -j 4 -Wall -Wno-DECLFILENAME -Wno-PROCASSINIT \
+          --top-module cb_enhanced_system --prefix Venhanced_system --Mdir system -GROM_FILE='"cartridge-test.hex"' \
+          -CFLAGS '-O2 -std=c++17' upstream.vlt ${cpuHdl}/cpu.v ${source}/hardware/enhanced/*.sv ${source}/hardware/memory/*.sv \
+          ${source}/hardware/audio/*.sv ${source}/hardware/boards/tang_nano20k/cb_reset_sync.sv \
+          ${source}/hardware/enhanced/system/cb_enhanced_system.sv ${source}/sim/cartridge-system.cpp \
+          >> compile.log 2>&1 || { tail -100 compile.log; exit 1; }
+        cp ${cartridgeRom}/cartridge-test.hex .
+        ./port/Vcartridge_port > test.log 2>&1 || { cat test.log; exit 1; }
+        for mode in valid erased oversize; do
+          ./system/Venhanced_system $mode $mode.json >> test.log 2>&1 || { cat test.log; exit 1; }
+        done
+        cat test.log
+        test "$(grep -c '^PASS' test.log)" = 4
+        mkdir "$out"
+        cp compile.log test.log valid.json erased.json oversize.json "$out/"
+        ln -s ${source} "$out/source"
+        ln -s ${cartridgeRom} "$out/rom"
+        verilator --version > "$out/tool-version.txt"
       '';
   # A ROM on the whole system, behind its own self-test front end. Checks run
   # a few hundred frames; recordings keep every distinct frame as a GIF.
@@ -476,7 +529,8 @@ let
       grep "Max frequency for clock" ${route}/route.log | tail -4 > clocks.txt
       test "$(grep -c PASS clocks.txt)" = 4
       mkdir "$out"
-      gowin_pack -d GW2A-18C -o "$out/srvl-enhanced-${label}.fs" ${route}/routed.json \
+      # The cartridge reads the configuration flash, so its MSPI pins become I/O.
+      gowin_pack -d GW2A-18C --mspi_as_gpio -o "$out/srvl-enhanced-${label}.fs" ${route}/routed.json \
         > "$out/pack.log" 2>&1 || { tail -80 "$out/pack.log"; exit 1; }
       test -s "$out/srvl-enhanced-${label}.fs"
       cp clocks.txt "$out/clock-estimates.txt"
@@ -487,6 +541,7 @@ let
       Untested Tang Nano 20K bench bitstream of the enhanced console, with ${program} in ROM.
       Needs 64 / 25.2 / 12.288 MHz references from the board's clock generator.
       Buttons are one byte per state on the USB serial port, 460800 8N1.
+      A cartridge image, if any, is read from flash offset 0x100000 at boot.
       A passing open-flow route is not I/O or physical acceptance.
       EOF
       (cd "$out" && sha256sum srvl-enhanced-${label}.fs > sha256.txt)
@@ -524,6 +579,8 @@ let
 in
 {
   inherit
+    cartridgeCheck
+    cartridgeRom
     constraints
     cubeCheck
     cubeRecording

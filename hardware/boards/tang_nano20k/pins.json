@@ -29,6 +29,14 @@
       "files": [
         "src/sdram.nano20k.cst"
       ]
+    },
+    {
+      "role": "SPI flash on the MSPI configuration pins",
+      "repository": "https://github.com/the-parts-bin/m20-core",
+      "commit": "2f8a368ff4a94b74fa2ddc33660fb928091fae6c",
+      "files": [
+        "top.cst"
+      ]
     }
   ],
   "ports": [
@@ -277,6 +285,42 @@
       "pins": [
         "56"
       ]
+    },
+    {
+      "port": "flash_clk",
+      "direction": "output",
+      "pins": [
+        "59"
+      ],
+      "pull": "UP",
+      "enhanced_only": true
+    },
+    {
+      "port": "flash_cs_n",
+      "direction": "output",
+      "pins": [
+        "60"
+      ],
+      "pull": "UP",
+      "enhanced_only": true
+    },
+    {
+      "port": "flash_mosi",
+      "direction": "output",
+      "pins": [
+        "61"
+      ],
+      "pull": "UP",
+      "enhanced_only": true
+    },
+    {
+      "port": "flash_miso",
+      "direction": "input",
+      "pins": [
+        "62"
+      ],
+      "pull": "UP",
+      "enhanced_only": true
     }
   ]
 }
