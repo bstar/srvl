@@ -315,7 +315,7 @@ let
     name = "srvl-courier-cube-recording";
     program = "courier-cube";
     rom = courierCubeRom;
-    frames = 1800;
+    frames = 900;
     record = true;
   };
   # Circuit Courier's ROM, assembled for this machine, behind the prototype
