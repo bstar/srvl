@@ -301,7 +301,7 @@
     "hardware/enhanced/system/cb_enhanced_system.sv": "6ed729242bab612fe44cfb7c531c599d1870a6e6de8e44aac4c7e1f9f7246ef4",
     "hardware/memory/cb_graphics_arbiter.sv": "1bfb30c0e4f13e30c73da5257d0d3039e350528f9fe8c08edf88fbc949264885",
     "hardware/memory/cb_graphics_sdram.sv": "9c83bd17adb97c0bca767ea1fc5bbc193fec6b6d2297049a945cf9ca4046b20c",
-    "nix/enhanced-system.nix": "fb2ac6f2fa73a8d139fbab9cf779ac6100475213658455927e7f0600ac74f374",
+    "nix/enhanced-system.nix": "45cbe548b104b17345d235aa8bef6f32a9c24a89bf43a4636828fea88d63531b",
     "nix/software.nix": "f675ec8af33dc9c0dbececba395fccb0dc6e47367f17808b34a597035e0efe1f",
     "scripts/build-rom.py": "abe8bbbc309372ce1c65105b3c74b367b6a2edcde2226b01a6606cb28ed043db",
     "scripts/make-assets.py": "2dec916e8c6d90e448932e3862c7517e178b066442ea0766c7c2ece92fc51d04",

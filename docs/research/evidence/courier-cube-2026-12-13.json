@@ -74,7 +74,7 @@
     "scripts/make-assets.py": "2dec916e8c6d90e448932e3862c7517e178b066442ea0766c7c2ece92fc51d04",
     "scripts/make-music.py": "209387edbb22c93765576b91084ca9df1b450873d76f5a37fbe9cf520074c2d8",
     "sim/courier-cube-system.cpp": "cc500480f6b304d2a18de921090176c5f7ed44aac2399fb21acaf5724b207294",
-    "nix/enhanced-system.nix": "fb2ac6f2fa73a8d139fbab9cf779ac6100475213658455927e7f0600ac74f374",
+    "nix/enhanced-system.nix": "45cbe548b104b17345d235aa8bef6f32a9c24a89bf43a4636828fea88d63531b",
     "flake.lock": "19dd881fa06fb19667bdb9ccb0b094ff9386a8ceee30657667868dd6a000b77a",
     "hardware/enhanced/cb_tile_planes.sv": "172aa6809fd6acc77c0673a25493fd993b3e1cfc211b6a0f1d5f342f9650874d",
     "hardware/enhanced/system/cb_enhanced_system.sv": "6ed729242bab612fe44cfb7c531c599d1870a6e6de8e44aac4c7e1f9f7246ef4"

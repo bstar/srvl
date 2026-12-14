@@ -93,7 +93,7 @@
     "sim/cartridge-port.cpp": "ef0cc99af4d8d4ae472896b4143a760a725307b6f7409ab430d5b891417a34ab",
     "sim/cartridge-system.cpp": "af5fe7099d2ad4fc417fe3f2b0024637e7711bf09622b535012ec8740b053129",
     "sim/spi-flash-model.hpp": "9688511a8e1683807f79bf2b7d28e827cca70bee501c09cf95bdac72ef0e5bb3",
-    "nix/enhanced-system.nix": "fb2ac6f2fa73a8d139fbab9cf779ac6100475213658455927e7f0600ac74f374",
+    "nix/enhanced-system.nix": "45cbe548b104b17345d235aa8bef6f32a9c24a89bf43a4636828fea88d63531b",
     "flake.lock": "19dd881fa06fb19667bdb9ccb0b094ff9386a8ceee30657667868dd6a000b77a"
   }
 }

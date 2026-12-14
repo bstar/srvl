@@ -222,7 +222,7 @@
     "hardware/memory/cb_graphics_arbiter.sv": "1bfb30c0e4f13e30c73da5257d0d3039e350528f9fe8c08edf88fbc949264885",
     "hardware/memory/cb_graphics_sdram.sv": "9c83bd17adb97c0bca767ea1fc5bbc193fec6b6d2297049a945cf9ca4046b20c",
     "hardware/tang/lynx_uart.sv": "88dca470f5111e120cf9925df686fef7e800a24db1b67ada3ea016fa1b6cf9f6",
-    "nix/enhanced-system.nix": "fb2ac6f2fa73a8d139fbab9cf779ac6100475213658455927e7f0600ac74f374",
+    "nix/enhanced-system.nix": "45cbe548b104b17345d235aa8bef6f32a9c24a89bf43a4636828fea88d63531b",
     "patches/r65c02-corrections.patch": "3218b8106642112dff9f929cadaed7cc8ef4e59777b6350854f499447a7d1a1d",
     "scripts/generate-cpu.py": "c004f7dede211cc7c6be31ba521ba26c01d0d03450d7b6aac7aa910aa9c3a756",
     "scripts/make-graphics-abi.py": "f2f475bc755262e58e9fe5b5181c3a5abe3e99adbc6007f574fdefd77b9a6cac",
