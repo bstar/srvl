@@ -4,6 +4,7 @@ TOP 0
 BOTTOM 2
 TEXT WELCOME TO THE DEPOT. WALK OFF AN EDGE TO TURN THE CUBE.
 TEXT THE TOP CAP IS ABOVE THIS FACE.
+WARP 0
 FACE 0
 ##############............##############
 #......................................#

@@ -530,6 +530,7 @@ ART["warp"] = on_floor([
     "   kkkkkkkkkk   ",
     "                ",
 ])
+ART["warp_off"] = [row.replace("e", "a").replace("w", "A") for row in ART["warp"]]
 ART["plant"] = on_floor([
     "      kk  kk    ",
     "     kggk kggk  ",
@@ -586,6 +587,7 @@ CELLS = [
     ("WARP", "O", 1, "warp", 0, 0),
     ("BRIDGE", "H", 1, "bridge", 0, 0),
     ("PLANT", "&", 0, "plant", 0, 0),
+    ("WARP_OFF", "0", 1, "warp_off", 0, 0),   # a pad whose route is not open yet; the ROM makes these
 ]
 CELL = {c[0]: i for i, c in enumerate(CELLS)}
 CHAR_CELL = {c[1]: i for i, c in enumerate(CELLS)}
@@ -798,14 +800,22 @@ class Region:
         TOP <equator face>        the top cap joins this face's top edge
         BOTTOM <equator face>     the bottom cap joins this face's bottom edge
         TEXT <message>            one per terminal, in the order the faces list them
+        WARP <region>             one per warp pad, in the same order: where it goes
+        BOARD <message>           the mission board's texts: the board shows the
+                                  one for the number of missions done, or the last
         FACE <n>                  then 40 rows of 40 characters
+
+    A warp pad leads to region r once r <= missions done + 1; region 0 is the
+    hub and always open. The dock, with every packet, completes a mission;
+    A then returns to the hub, on the pad that leads to that mission.
     """
 
     def __init__(self, path):
         self.path = Path(path)
         self.name, self.top, self.bottom = "", 0, 0
-        self.texts, self.faces = [], [None] * FACES
+        self.texts, self.boards, self.faces = [], [], [None] * FACES
         self.start, self.guards, self.terminals, self.tubes = None, [], [], []
+        self.warps, self.targets = [], []
         lines = self.path.read_text().splitlines()
         i = 0
         while i < len(lines):
@@ -820,6 +830,10 @@ class Region:
                 setattr(self, word.lower(), int(rest))
             elif word == "TEXT":
                 self.texts.append(rest.strip().upper())
+            elif word == "BOARD":
+                self.boards.append(rest.strip().upper())
+            elif word == "WARP":
+                self.targets.append(int(rest))
             elif word == "FACE":
                 f = int(rest)
                 rows = [r.rstrip("\n") for r in lines[i:i + SIZE]]
@@ -834,6 +848,10 @@ class Region:
             f"{path}: {len(self.terminals)} terminals, {len(self.texts)} texts"
         assert len(self.guards) <= MAX_GUARDS
         assert len(self.tubes) != 1, f"{path}: a tube needs a partner"
+        assert len(self.targets) == len(self.warps), \
+            f"{path}: {len(self.warps)} warp pads, {len(self.targets)} WARP lines"
+        assert len(self.warps) <= MAX_WARPS and len(self.boards) <= 16
+        assert len(self.texts) + len(self.boards) <= 255
         assert len(self.name) <= 20
 
     def parse_face(self, f, rows):
@@ -855,6 +873,9 @@ class Region:
                     self.terminals.append((f, x, y))
                 if cell == CELL["TUBE"]:
                     self.tubes.append((f, x, y))
+                if cell == CELL["WARP"]:
+                    self.warps.append((f, x, y))
+                assert cell != CELL["WARP_OFF"], f"{self.path}: '0' is the ROM's"
                 cells.append(cell)
         self.faces[f] = cells
 
@@ -875,24 +896,34 @@ class Region:
         for t in self.tubes[:8] + [(0, 0, 0)] * (8 - len(self.tubes)):
             out += bytes(t)
         assert len(self.tubes) <= 8
+        assert len(out) == H_WARPS
+        out += bytes((len(self.warps),))
+        warps = [w + (t,) for w, t in zip(self.warps, self.targets)]
+        for w in warps + [(0, 0, 0, 0)] * (MAX_WARPS - len(warps)):
+            out += bytes(w)
+        out += bytes((len(self.boards),))
         out += bytes(HEADER_BYTES - len(out))
         assert len(out) == HEADER_BYTES
         for face in self.faces:
             out += bytes(face)
-        for text in self.texts:
+        for text in self.texts + self.boards:
             assert len(text) <= 96 and all(32 <= ord(c) < 96 for c in text), text
             out += text.encode("ascii") + b"\0"
         return bytes(out)
 
 
 HEADER_BYTES = 256
+H_WARPS, MAX_WARPS = 165, 8       # then face, x, y, region per pad; then the board count
 CART_VERSION = 1
 
 
 def write_cart(out, paths):
     """The image: "CART", 24-bit length, version; then "CQ", region count,
     and three bytes of offset per region; then the regions."""
-    regions = [Region(p).encode() for p in paths]
+    parsed = [Region(p) for p in paths]
+    for r in parsed:
+        assert all(t < len(parsed) for t in r.targets), f"{r.path}: a warp past the last region"
+    regions = [r.encode() for r in parsed]
     head = 8 + 3 + 3 * len(regions)
     offsets, body = [], bytearray()
     for r in regions:

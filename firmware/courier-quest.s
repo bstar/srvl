@@ -42,6 +42,8 @@ D_TERMINAL  = $c9
 D_SWITCH    = $ca
 D_TUBE      = $cb
 D_PUSH      = $cc
+D_WARP      = $cd
+D_BOARD     = $ce
 
 RIGHT = BUTTON_RIGHT
 LEFT  = BUTTON_LEFT
@@ -81,6 +83,9 @@ H_TERMINALS = 91
 H_TERMINAL  = 92              ; face, x, y
 H_TUBES     = 140
 H_TUBE      = 141
+H_WARPS     = 165
+H_WARP      = 166              ; face, x, y, region
+H_BOARDS    = 198              ; board texts, after the terminals' texts
 
 ; Text banks on plane 1: ink in the high nibble of the map entry.
 INK_WHITE  = $80
@@ -158,6 +163,8 @@ text_pos:    .res 3   ; where the region's texts start in the cartridge
 region_pos:  .res 3
 sound_timer: .res 1
 caught_timer: .res 1
+done_count:  .res 1   ; missions delivered, in order
+entry:       .res 1   ; nonzero: start on the hub pad that leads to this region
 
 .segment "CELLS"
 cells:       .res CELL_BYTES*6
@@ -543,6 +550,18 @@ text_buffer: .res 100
     sta pcx
     lda header+H_START+2
     sta pcy
+    jsr dim_warps
+    lda entry
+    beq :+
+    jsr find_warp
+    bcs :+
+    lda header+H_WARP,y
+    sta pf
+    lda header+H_WARP+1,y
+    sta pcx
+    lda header+H_WARP+2,y
+    sta pcy
+:   stz entry
     lda #DIR_DOWN
     sta facing
     jsr place_courier
@@ -553,6 +572,79 @@ text_buffer: .res 100
     lda #D_REGION
     sta DIAGNOSTIC
     rts
+.endproc
+
+; Y = the header offset of the warp pad that leads to region A; carry set
+; when there is none.
+.proc find_warp
+    sta temp2
+    ldx header+H_WARPS
+    ldy #0
+@warp:
+    dex
+    bmi @none
+    lda header+H_WARP+3,y
+    cmp temp2
+    beq @found
+    iny
+    iny
+    iny
+    iny
+    bra @warp
+@found:
+    clc
+    rts
+@none:
+    sec
+    rts
+.endproc
+
+; A pad whose region is past the next mission goes dark.
+.proc dim_warps
+    ldx #0
+    ldy #0
+@warp:
+    cpx header+H_WARPS
+    beq @done
+    lda header+H_WARP+3,y
+    beq @next                         ; the hub is always open
+    dec a
+    cmp done_count
+    beq @next
+    bcc @next
+    lda header+H_WARP,y
+    sta qf
+    lda header+H_WARP+1,y
+    sta qx
+    lda header+H_WARP+2,y
+    sta qy
+    phx
+    jsr cell_at
+    plx
+    lda #C_WARP_OFF
+    sta (cptr)
+@next:
+    iny
+    iny
+    iny
+    iny
+    inx
+    bra @warp
+@done:
+    rts
+.endproc
+
+; After a delivery: count it and go home to the hub, on the mission's pad.
+.proc finish_region
+    lda region
+    beq @again
+    cmp done_count
+    bcc :+
+    sta done_count
+:   sta entry
+    stz region
+@again:
+    jmp start_region
 .endproc
 
 ; ppx/ppy from the cell.
@@ -1149,7 +1241,7 @@ text_buffer: .res 100
     lda pressed                       ; complete: A plays the region again
     and #(BUTTON_A | BUTTON_START)
     beq @show
-    jsr start_region
+    jsr finish_region
 @show:
     jmp update_sprites
 @play:
@@ -1362,7 +1454,13 @@ text_buffer: .res 100
     jsr push_crate
     bcc @enter
 @blocked:
-    rts
+    lda scratch                       ; bumping the board reads it
+    cmp #C_BOARD
+    bne :+
+    lda message_on
+    bne :+
+    jmp show_board
+:   rts
 @enter:
     lda scratch                       ; a door opens as it is walked into
     sec
@@ -1580,6 +1678,17 @@ text_buffer: .res 100
     bne @not_tube
     jmp ride_tube
 @not_tube:
+    cmp #C_WARP
+    bne @not_warp
+    jmp take_warp
+@not_warp:
+    cmp #C_WARP_OFF
+    bne @not_dark
+    ldx #<closed_text
+    ldy #>closed_text
+    lda #MESSAGE_ROW+1
+    jmp message_line
+@not_dark:
     cmp #C_DOCK
     bne @not_dock
     lda packets
@@ -1727,6 +1836,40 @@ text_buffer: .res 100
     jmp camera
 @show:
     jmp show_face
+@done:
+    rts
+.endproc
+
+; The courier stands on an open warp pad: go to its region.
+.proc take_warp
+    ldx header+H_WARPS
+    ldy #0
+@find:
+    dex
+    bmi @done
+    lda header+H_WARP,y
+    cmp pf
+    bne @next
+    lda header+H_WARP+1,y
+    cmp pcx
+    bne @next
+    lda header+H_WARP+2,y
+    cmp pcy
+    beq @found
+@next:
+    iny
+    iny
+    iny
+    iny
+    bra @find
+@found:
+    lda header+H_WARP+3,y
+    sta region
+    lda #D_WARP
+    sta DIAGNOSTIC
+    lda #1
+    jsr play_sound
+    jmp start_region
 @done:
     rts
 .endproc
@@ -2407,7 +2550,30 @@ text_ink = temp+1
     inx
     bra @find
 @found:
-    stx temp2                         ; skip that many texts
+    txa
+    jmp show_text
+.endproc
+
+; The board's text for the missions done so far, or its last one.
+.proc show_board
+    lda header+H_BOARDS
+    beq @none
+    dec a
+    cmp done_count
+    bcc :+
+    lda done_count
+:   clc
+    adc header+H_TERMINALS
+    ldx #D_BOARD
+    stx DIAGNOSTIC
+    jmp show_text
+@none:
+    rts
+.endproc
+
+; Text A of the region, from the cartridge, wrapped at 30 columns.
+.proc show_text
+    sta temp2                         ; skip that many texts
     lda text_pos
     sta cart_pos
     lda text_pos+1
@@ -2890,7 +3056,8 @@ gear_label:    .asciiz "GEAR"
 keys_label:    .asciiz "KEYS"
 packets_label: .asciiz "PKTS"
 no_cart_text:  .asciiz "INSERT A CARTRIDGE"
-complete_text: .asciiz "DELIVERED! A TO PLAY AGAIN"
+complete_text: .asciiz "DELIVERED! PRESS A"
+closed_text:   .asciiz "THIS ROUTE IS NOT OPEN YET"
 short_text:    .asciiz "THE DOCK WANTS EVERY PACKET"
 caught_text:   .asciiz "CAUGHT BY A PATROL!"
 ; pickup, switch, door, push, delivered, caught: step = Hz * 2^21 / 1 MHz
