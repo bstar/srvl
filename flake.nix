@@ -364,7 +364,7 @@
           type = "app";
           program = "${pkgs.writeShellScript "courier-quest" ''
             exec ${enhancedSystem.cubeplay}/bin/cubeplay ${enhancedSystem.courierQuestRom}/courier-quest.bin \
-              --cart ${enhancedSystem.courierQuestRom}/engine-test.cart "$@"
+              --cart ${enhancedSystem.courierQuestRom}/courier-quest.cart "$@"
           ''}";
           meta.description = "Play Courier Quest's engine test region on the fast model (arrows move, Z is A, Backspace restarts)";
         };

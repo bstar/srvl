@@ -43,6 +43,7 @@ let
       ../firmware/rom16.cfg
       ../scripts/make-courier-quest.py
       ../scripts/check-courier-quest.py
+      ../scripts/solve-courier-quest.py
       ../levels
       ../firmware/cartridge-test.s
       ../sim/cartridge-system.cpp
@@ -423,7 +424,8 @@ let
       cp run.log result.txt "$out/"
     '';
   # Courier Quest: the puzzle-adventure engine (16 KiB RAM map) and its
-  # cartridge of regions, compiled from levels/*.txt.
+  # cartridges, compiled from levels/*.txt: the campaign (the hub and the
+  # missions, in levels/campaign.list order) and the engine's test region.
   courierQuestRom =
     runCommand "srvl-courier-quest-rom"
       {
@@ -437,6 +439,8 @@ let
         python ${source}/scripts/make-courier-quest.py data courier-quest-data.inc
         cmp courier-quest-data.inc ${source}/firmware/courier-quest-data.inc
         python ${source}/scripts/make-courier-quest.py cart "$out/engine-test.cart" ${source}/levels/engine-test.txt
+        python ${source}/scripts/make-courier-quest.py cart "$out/courier-quest.cart" \
+          $(grep -v '^;' ${source}/levels/campaign.list | sed 's|^|${source}/levels/|')
         ca65 -I ${source}/firmware ${source}/firmware/courier-quest.s -l "$out/courier-quest.lst" -o quest.o
         ld65 -C ${source}/firmware/rom16.cfg quest.o -o "$out/courier-quest.bin" -m "$out/courier-quest.map"
         python - "$out/courier-quest.bin" "$out/courier-quest.hex" <<'PY'
@@ -448,11 +452,18 @@ let
       '';
   # The engine on the fast model: scripted routes through the test region
   # must report the expected pickups, doors, pushes, switches, tubes, turns
-  # and catches, with no hardware rule broken.
+  # and catches, with no hardware rule broken. Then the levels: the solver
+  # must find a way through every mission, and the stored campaign route
+  # must deliver every mission on the fast model without a catch.
   courierQuestCheck =
     runCommand "srvl-courier-quest-check" { nativeBuildInputs = [ python3 ]; } ''
       python ${source}/scripts/check-courier-quest.py ${cubeplay}/bin/cubeplay \
         ${courierQuestRom}/courier-quest.bin ${courierQuestRom}/engine-test.cart "$out" | tee check.log
+      python ${source}/scripts/solve-courier-quest.py logic \
+        $(grep -v '^;' ${source}/levels/campaign.list | sed 's|^|${source}/levels/|') | tee -a check.log
+      python ${source}/scripts/solve-courier-quest.py check ${cubeplay}/bin/cubeplay \
+        ${courierQuestRom}/courier-quest.bin ${courierQuestRom}/courier-quest.cart \
+        ${source}/levels/campaign.route "$out/campaign" | tee -a check.log
       cp check.log "$out/"
       ln -s ${courierQuestRom} "$out/rom"
     '';
