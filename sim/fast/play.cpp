@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Front end for the fast console model (console.hpp).
 //
-//   cubeplay ROM.bin [--cart IMAGE] [--scale N]
+//   cubeplay ROM.bin [--cart IMAGE] [--scale N] [--view whole|fit|stretch]
 //       Plays in a window: arrows or WASD move, Z/Space is A, X is B,
-//       Enter is Start, Backspace is Select; P pauses, R resets, F11 is
-//       fullscreen, F12 saves a screenshot (cubeplay-NNNN.ppm), Escape quits.
+//       Enter is Start, Backspace is Select; P pauses, R resets, F10 cycles
+//       the view, F11 is fullscreen, F12 saves a screenshot
+//       (cubeplay-NNNN.ppm), Escape quits. Views: whole-number scaling with
+//       borders (the default), the largest fit that keeps the picture's
+//       shape, or stretched over the whole window. Every view samples
+//       nearest pixels and never smooths.
 //   cubeplay ROM.bin [--cart IMAGE] --headless FRAMES [--input SCRIPT]
 //            [--raw FRAMES.raw] [--ppm DIR] [--trace DIAGNOSTIC.txt]
 //       Runs without a window. SCRIPT lines are "FRAME BUTTONS" (hex buttons
@@ -14,6 +18,7 @@
 //       hardware rule.
 #include "console.hpp"
 #include <SDL.h>
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <fstream>
@@ -40,7 +45,8 @@ int main(int argc,char **argv) {
   try {
     if(argc<2) throw std::runtime_error("usage: cubeplay ROM.bin [--cart IMAGE] [--headless FRAMES ...]");
     std::string rom_path=argv[1],cart_path,input_path,raw_path,ppm_dir,trace_path;
-    long headless=-1;int scale=3;
+    long headless=-1;int scale=3,view=0;
+    const char *const views[]={"whole","fit","stretch"};
     for(int i=2;i<argc;++i) {
       const std::string a=argv[i];
       auto next=[&]() -> std::string { if(i+1>=argc) throw std::runtime_error(a+" needs a value");return argv[++i]; };
@@ -51,6 +57,11 @@ int main(int argc,char **argv) {
       else if(a=="--ppm") ppm_dir=next();
       else if(a=="--trace") trace_path=next();
       else if(a=="--scale") scale=std::stoi(next());
+      else if(a=="--view") {
+        const std::string v=next();view=-1;
+        for(int n=0;n<3;++n) if(v==views[n]) view=n;
+        if(view<0) throw std::runtime_error("--view is whole, fit or stretch");
+      }
       else throw std::runtime_error("unknown option "+a);
     }
     std::vector<uint8_t> rom=load_file(rom_path),cart;
@@ -104,8 +115,8 @@ int main(int argc,char **argv) {
       SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,320*scale,204*scale,SDL_WINDOW_RESIZABLE);
     if(!window) throw std::runtime_error(SDL_GetError());
     SDL_Renderer *renderer=SDL_CreateRenderer(window,-1,SDL_RENDERER_SOFTWARE);
-    SDL_RenderSetLogicalSize(renderer,320,204);SDL_RenderSetIntegerScale(renderer,SDL_TRUE);
     SDL_Texture *texture=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,320,204);
+    SDL_SetTextureScaleMode(texture,SDL_ScaleModeNearest);
     SDL_AudioSpec wanted{};wanted.freq=48000;wanted.format=AUDIO_S16SYS;wanted.channels=2;wanted.samples=1024;
     SDL_AudioDeviceID audio=SDL_OpenAudioDevice(nullptr,0,&wanted,nullptr,0);
     if(audio) SDL_PauseAudioDevice(audio,0);
@@ -121,6 +132,7 @@ int main(int argc,char **argv) {
           case SDL_SCANCODE_ESCAPE: quit=true;break;
           case SDL_SCANCODE_P: paused=!paused;break;
           case SDL_SCANCODE_R: { auto hook=machine->on_diagnostic;machine=std::make_unique<Console>(rom,cart);machine->on_diagnostic=hook; } break;
+          case SDL_SCANCODE_F10: view=(view+1)%3;std::cout<<"view: "<<views[view]<<std::endl;break;
           case SDL_SCANCODE_F11: fullscreen=!fullscreen;SDL_SetWindowFullscreen(window,fullscreen?SDL_WINDOW_FULLSCREEN_DESKTOP:0);break;
           case SDL_SCANCODE_F12: { char name[64];std::snprintf(name,sizeof name,"cubeplay-%04u.ppm",shots++);write_ppm(name,machine->picture);break; }
           default: break;
@@ -151,7 +163,17 @@ int main(int argc,char **argv) {
         argb[i]=0xff000000u|uint32_t((p>>8)&15)*0x110000u|uint32_t((p>>4)&15)*0x1100u|uint32_t(p&15)*0x11u;
       }
       SDL_UpdateTexture(texture,nullptr,argb.data(),320*4);
-      SDL_RenderClear(renderer);SDL_RenderCopy(renderer,texture,nullptr,nullptr);SDL_RenderPresent(renderer);
+      int ww=0,wh=0;SDL_GetRendererOutputSize(renderer,&ww,&wh);
+      SDL_Rect to{0,0,ww,wh};                          // stretch
+      if(view==0) {                                    // whole-number scale
+        const int n=std::max(1,std::min(ww/320,wh/204));
+        to={(ww-320*n)/2,(wh-204*n)/2,320*n,204*n};
+      } else if(view==1) {                             // largest fit, same shape
+        if(ww*204>wh*320) { to.w=wh*320/204;to.x=(ww-to.w)/2; }
+        else { to.h=ww*204/320;to.y=(wh-to.h)/2; }
+      }
+      SDL_SetRenderDrawColor(renderer,0,0,0,255);
+      SDL_RenderClear(renderer);SDL_RenderCopy(renderer,texture,nullptr,&to);SDL_RenderPresent(renderer);
       deadline+=std::chrono::duration_cast<std::chrono::steady_clock::duration>(period);
       const auto now=std::chrono::steady_clock::now();
       if(deadline>now) SDL_Delay(Uint32(std::chrono::duration<double,std::milli>(deadline-now).count()));

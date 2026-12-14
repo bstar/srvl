@@ -142,7 +142,9 @@ Second, the solver must find a way through every mission. Third, the stored
 campaign route, replayed on the fast model, must deliver all three missions
 in order with no catch and no fault.
 
-`nix run .#courier-quest` plays the campaign. Arrows or WASD move the
+`nix run .#courier-quest` plays the campaign; add `-- --view fit` or
+`-- --view stretch` to fill the window (F10 cycles the views, always with
+sharp, unsmoothed pixels). Arrows or WASD move the
 courier. Z is A, which dismisses a message and leaves a delivered mission.
 Backspace is Select, which restarts the region. R resets the machine.
 
