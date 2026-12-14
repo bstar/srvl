@@ -251,6 +251,12 @@
           "summary": "A flash cartridge copied into SDRAM at boot and streamed to the CPU through $4700, the larger work RAM, their checks and the board fit."
         },
         {
+          "source": "docs/milestones/courier-quest.md",
+          "label": "Courier Quest engine",
+          "state": "Scoped evidence",
+          "summary": "The puzzle-adventure engine on 40 x 40-cell cube faces, its cartridge regions, and the fast model that plays and checks it."
+        },
+        {
           "source": "docs/milestones/tang-bring-up.md",
           "label": "Board bring-up",
           "state": "Prepared",

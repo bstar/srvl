@@ -37,6 +37,13 @@ let
       ../scripts/make-assets.py
       ../scripts/make-music.py
       ../sim/courier-cube-system.cpp
+      ../sim/fast
+      ../firmware/courier-quest.s
+      ../firmware/courier-quest-data.inc
+      ../firmware/rom16.cfg
+      ../scripts/make-courier-quest.py
+      ../scripts/check-courier-quest.py
+      ../levels
       ../firmware/cartridge-test.s
       ../sim/cartridge-system.cpp
       ../sim/cartridge-port.cpp
@@ -338,6 +345,12 @@ let
           frames[len(frames)//3].save(f'{sys.argv[2]}/{sys.argv[3]}.png')
           PY
         ''}
+        # One hash per frame, so another model can be compared with this one.
+        python3 - frames.raw > "$out/frames.txt" <<'PY'
+        import hashlib,sys
+        data=open(sys.argv[1],'rb').read();size=320*204*2
+        for i in range(len(data)//size): print(hashlib.sha256(data[i*size:(i+1)*size]).hexdigest()[:16])
+        PY
         cp compile.log test.log evidence.json "$out/"
         ln -s ${source} "$out/source"
         ln -s ${rom} "$out/rom"
@@ -371,6 +384,78 @@ let
     frames = 900;
     record = true;
   };
+  # The fast model: the same console as an instruction-level C++ model, for
+  # play at full speed and for long scripted runs (cubeplay --help in play.cpp).
+  cubeplay =
+    runCommand "srvl-cubeplay"
+      {
+        nativeBuildInputs = [
+          stdenv.cc
+          pkg-config
+          SDL2
+        ];
+      }
+      ''
+        mkdir -p "$out/bin"
+        c++ -O2 -std=c++17 -Wall -Wextra $(pkg-config --cflags sdl2) ${source}/sim/fast/play.cpp \
+          -o "$out/bin/cubeplay" $(pkg-config --libs sdl2)
+      '';
+  # The fast model against the HDL: the cube Courier demo for the same 900
+  # frames must end on the same diagnostic ($95: demo, one packet), and its
+  # pictures must be the HDL's. Timing differs by a frame or two around some
+  # changes, so at least 95% of its distinct pictures must appear in the HDL run.
+  fastModelCheck =
+    runCommand "srvl-fast-model-check" { nativeBuildInputs = [ python3 ]; } ''
+      ${cubeplay}/bin/cubeplay ${courierCubeRom}/courier-cube.bin --headless 900 --raw fast.raw | tee run.log
+      grep -q 'diagnostic 95;' run.log || { echo "FAIL: the demo did not end as on the HDL"; exit 1; }
+      python3 - fast.raw ${courierCubeCheck}/frames.txt <<'PY' | tee result.txt
+      import hashlib,sys
+      data=open(sys.argv[1],'rb').read();size=320*204*2
+      fast=[hashlib.sha256(data[i*size:(i+1)*size]).hexdigest()[:16] for i in range(len(data)//size)]
+      hdl=set(open(sys.argv[2]).read().split())
+      distinct=[h for i,h in enumerate(fast) if i==0 or h!=fast[i-1]]
+      found=sum(h in hdl for h in distinct)
+      assert len(fast)==900, len(fast)
+      assert found>=0.95*len(distinct), f"only {found} of {len(distinct)} fast pictures are in the HDL run"
+      print(f"PASS: fast model matches the HDL: {found} of {len(distinct)} distinct pictures appear in the HDL run; same final diagnostic")
+      PY
+      mkdir "$out"
+      cp run.log result.txt "$out/"
+    '';
+  # Courier Quest: the puzzle-adventure engine (16 KiB RAM map) and its
+  # cartridge of regions, compiled from levels/*.txt.
+  courierQuestRom =
+    runCommand "srvl-courier-quest-rom"
+      {
+        nativeBuildInputs = [
+          cc65
+          python3
+        ];
+      }
+      ''
+        mkdir "$out"
+        python ${source}/scripts/make-courier-quest.py data courier-quest-data.inc
+        cmp courier-quest-data.inc ${source}/firmware/courier-quest-data.inc
+        python ${source}/scripts/make-courier-quest.py cart "$out/engine-test.cart" ${source}/levels/engine-test.txt
+        ca65 -I ${source}/firmware ${source}/firmware/courier-quest.s -l "$out/courier-quest.lst" -o quest.o
+        ld65 -C ${source}/firmware/rom16.cfg quest.o -o "$out/courier-quest.bin" -m "$out/courier-quest.map"
+        python - "$out/courier-quest.bin" "$out/courier-quest.hex" <<'PY'
+        import sys
+        data = open(sys.argv[1], 'rb').read()
+        assert len(data) == 32768
+        open(sys.argv[2], 'w').write("".join(f'{b:02x}\n' for b in data))
+        PY
+      '';
+  # The engine on the fast model: scripted routes through the test region
+  # must report the expected pickups, doors, pushes, switches, tubes, turns
+  # and catches, with no hardware rule broken.
+  courierQuestCheck =
+    runCommand "srvl-courier-quest-check" { nativeBuildInputs = [ python3 ]; } ''
+      python ${source}/scripts/check-courier-quest.py ${cubeplay}/bin/cubeplay \
+        ${courierQuestRom}/courier-quest.bin ${courierQuestRom}/engine-test.cart "$out" | tee check.log
+      cp check.log "$out/"
+      ln -s ${courierQuestRom} "$out/rom"
+    '';
   # Circuit Courier's ROM, assembled for this machine, behind the prototype
   # simulator's front end and self-test.
   courierSimulator =
@@ -590,8 +675,12 @@ in
     courierCubeRecording
     courierCubeRom
     courierFull
+    courierQuestCheck
+    courierQuestRom
     courierSimulator
+    cubeplay
     demoImage
+    fastModelCheck
     gameImage
     gameRoute
     mapping

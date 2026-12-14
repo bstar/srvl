@@ -51,6 +51,13 @@ let
       ../sim/courier-enhanced-machine.hpp
       ../sim/serial-pad.cpp
       ../sim/courier-cube-system.cpp
+      ../sim/fast
+      ../firmware/courier-quest.s
+      ../firmware/courier-quest-data.inc
+      ../firmware/rom16.cfg
+      ../scripts/make-courier-quest.py
+      ../scripts/check-courier-quest.py
+      ../levels
       ../sim/cartridge-system.cpp
       ../sim/cartridge-port.cpp
       ../sim/spi-flash-model.hpp

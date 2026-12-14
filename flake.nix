@@ -208,6 +208,10 @@
         cartridge-rom = enhancedSystem.cartridgeRom;
         cartridge-check = enhancedSystem.cartridgeCheck;
         courier-enhanced-sim = enhancedSystem.courierSimulator;
+        cubeplay = enhancedSystem.cubeplay;
+        fast-model-check = enhancedSystem.fastModelCheck;
+        courier-quest-rom = enhancedSystem.courierQuestRom;
+        courier-quest-check = enhancedSystem.courierQuestCheck;
         courier-enhanced-check = enhancedSystem.courierCheck;
         courier-enhanced-full = enhancedSystem.courierFull;
         enhanced-demo-rom = enhancedSystem.roms;
@@ -351,6 +355,19 @@
           program = "${enhancedSystem.courierSimulator}/bin/srvl-courier-enhanced";
           meta.description = "Run Circuit Courier on the simulated enhanced console (about one frame a second)";
         };
+        cubeplay = {
+          type = "app";
+          program = "${enhancedSystem.cubeplay}/bin/cubeplay";
+          meta.description = "Play a ROM (and cartridge) on the fast model of the enhanced console, at full speed";
+        };
+        courier-quest = {
+          type = "app";
+          program = "${pkgs.writeShellScript "courier-quest" ''
+            exec ${enhancedSystem.cubeplay}/bin/cubeplay ${enhancedSystem.courierQuestRom}/courier-quest.bin \
+              --cart ${enhancedSystem.courierQuestRom}/engine-test.cart "$@"
+          ''}";
+          meta.description = "Play Courier Quest's engine test region on the fast model (arrows move, Z is A, Backspace restarts)";
+        };
         docs = {
           type = "app";
           program = "${documentation.server}/bin/srvl-docs";
@@ -390,6 +407,8 @@
         tile-warp = enhancedSystem.warpCheck;
         cube-warp = enhancedSystem.cubeCheck;
         courier-cube = enhancedSystem.courierCubeCheck;
+        fast-model = enhancedSystem.fastModelCheck;
+        courier-quest = enhancedSystem.courierQuestCheck;
         cartridge = enhancedSystem.cartridgeCheck;
         courier-enhanced = enhancedSystem.courierCheck;
         enhanced-board = enhancedSystem.routeCheck;
